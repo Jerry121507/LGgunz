@@ -1,6 +1,9 @@
 #include "stdafx.h"
 #include "ZGame.h"
 #include "ZScreenEffectManager.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/LocalHUD.h"
+#endif
 #include "RealSpace2.h"
 #include "MDebug.h"
 #include "Mint.h"
@@ -775,8 +778,12 @@ void ZScreenEffectManager::Draw()
 			}
 		}
 
-		if (ZApplication::GetGame()->GetMatch()->GetMatchType() != MMATCH_GAMETYPE_DUEL ||
-			!pTargetCharacter->IsObserverTarget())
+		bool showPanel = ZApplication::GetGame()->GetMatch()->GetMatchType() != MMATCH_GAMETYPE_DUEL ||
+			!pTargetCharacter->IsObserverTarget();
+#ifdef __EMSCRIPTEN__
+		showPanel = showPanel && !LocalHUD::healthOnly;
+#endif
+		if (showPanel)
 		{
 			m_pHPPanel->Update();
 			m_pHPPanel->Draw(0);

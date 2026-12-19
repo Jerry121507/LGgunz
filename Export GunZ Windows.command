@@ -11,7 +11,7 @@ from contextlib import closing
 
 root=Path(__file__).resolve().parent
 def files():
-    for name in ['Start GunZ Windows.cmd','Windows 启动说明.txt','Town.data','whiplash-gunz/LICENSE']:
+    for name in ['Start GunZ Windows.cmd','Windows 启动说明.txt','Effects/BloodMist/使用说明.txt','Town.data','whiplash-gunz/LICENSE','whiplash-gunz/src/wasm/Nacl-LICENSE.txt']:
         yield root/name
     build=root/'whiplash-gunz'/'build-release'
     manifest=build/'hash_manifest.json'
@@ -25,6 +25,9 @@ def files():
     for f in (root/'MacApp').iterdir():
         if f.suffix.lower() in ('.html','.css','.js','.jpg','.jpeg','.png') and not f.name.startswith('.'):
             yield f
+    mask=root/'Effects/BloodMist/mist.png'
+    if mask.is_file() and mask.resolve()==mask and mask.stat().st_size<=2097152:
+        yield mask
     for d in ['Windows','Maps','Skins']:
         for f in (root/d).rglob('*'):
             rel=f.relative_to(root)

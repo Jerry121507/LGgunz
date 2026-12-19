@@ -1,0 +1,73 @@
+name: LGgunz 1.26
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release/v1.26.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.repository == 'Jerry121507/LGgunz' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build both packages from one client
+        run: |
+          bash .github/release/package.sh dist
+          cp .github/release/{smoke.mjs,v1.26.md} dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/
+          compression-level: 0
+          retention-days: 3
+          if-no-files-found: error
+
+  windows:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+      - name: Test the packaged CMD launcher, embedded Python and Chrome
+        shell: pwsh
+        run: |
+          python -m zipfile -e LGgunz-1.26-Windows-x64.zip "Windows 测试"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.66.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node smoke.mjs "Windows 测试/Gunz"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshots
+          path: '*.png'
+          retention-days: 7
+          if-no-files-found: ignore
+
+  publish:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+      - name: Publish the tested archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create v1.26 LGgunz-1.26-*.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "LGgunz 1.26 · macOS & Windows" --notes-file v1.26.md

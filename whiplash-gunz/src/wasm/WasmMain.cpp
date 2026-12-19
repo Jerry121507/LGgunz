@@ -35,6 +35,7 @@
 #include "ZGameInterface.h"
 #include "MapQuality.h"
 #include "LocalHands.h"
+#include "LocalHUD.h"
 #include "ZInterfaceListener.h"
 #include "ZGame.h"
 #include "ZMyCharacter.h"
@@ -2137,6 +2138,10 @@ EM_JS(void, LocalBinding, (const char* action, char* dest), {
     stringToUTF8(code, dest, 32);
 });
 
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmHealthOnly(int enabled) {
+    LocalHUD::healthOnly = enabled != 0;
+}
+
 extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite) {
     if (level < 0 || level > LocalMap::WhiteShaded) level = LocalMap::Original;
     LocalMap::selected = level == LocalMap::WhiteShaded && !shadeWhite
@@ -2144,9 +2149,11 @@ extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite) {
 }
 
 // Use the original 4:3 reference angle. GetFOV adapts it to the viewport.
-extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, int gunX, int gunY, int hideHands, int gunRoll) {
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, int gunX, int gunY, int hideHands, int gunRoll, int centerMode) {
+    LocalHands::centered = centerMode != 0;
+    LocalHands::hideModel = firstPerson && centerMode == 1;
     LocalHands::showHands = !hideHands;
-    LocalHands::rollRadians = std::clamp(gunRoll, -90, 90) * (PI_FLOAT / 180.f);
+    LocalHands::rollRadians = LocalHands::centered ? 0.f : std::clamp(gunRoll, -90, 90) * (PI_FLOAT / 180.f);
     // Slider units are percentages of the viewport, converted to clip space.
     LocalHands::offsetX = std::clamp(gunX, -20, 20) * 0.02f;
     LocalHands::offsetY = std::clamp(gunY, -15, 15) * 0.02f;

@@ -20,12 +20,36 @@
 #include "RBspObject.h"
 #include "RMeshMgr.h"
 #include "../wasm/Practice.h"
+#include "../wasm/PracticeHit.h"
+#include "../wasm/PracticeFX.h"
 #include <random>
+#include "ZInput.h"
+#include "ZActionDef.h"
+#include "ZCamera.h"
+#include "../wasm/PracticeFootwork.h"
 
 namespace Practice {
 class Target final : public ZCharacter {
     std::mt19937 rng{static_cast<unsigned>(GetGlobalTimeMS())};
-    v3 course{1,0,0};
+    v3 course{1,0,0}, courseAxis{1,0,0};
+    v3 towardPlayer() const {
+        auto delta=player->GetPosition()-GetPosition();delta.z=0;
+        return MagnitudeSq(delta)>.001f?Normalized(delta):GetDirection();
+    }
+    void facePlayer(){
+        // Let GunZ turn the feet with the stride while aiming the torso at the player.
+        auto forward=towardPlayer();
+        auto motion=GetVelocity();motion.z=0;
+        SetTargetDir(forward);
+        SetAccel(motion);
+        if(walk.s.lift>0)
+            SetAnimationLower(walk.s.vertical>0?ZC_STATE_LOWER_JUMP_UP:ZC_STATE_LOWER_JUMP_DOWN);
+        else if(MagnitudeSq(motion)<.001f)
+            SetAnimationLower(ZC_STATE_LOWER_IDLE1);
+        else
+            SetAnimationLower(DotProduct(motion,forward)<-.7f*Magnitude(motion)?
+                ZC_STATE_LOWER_RUN_BACK:ZC_STATE_LOWER_RUN_FORWARD);
+    }
     float remaining=0, unseen=0, retry=0;
     float sample(float lo, float hi) {return std::uniform_real_distribution<float>(lo,hi)(rng);}
     auto* world() {return g_pGame->GetWorld()->GetBsp();}
@@ -48,7 +72,10 @@ class Target final : public ZCharacter {
         auto q=b;
         if(world()->CheckWall(a,q,34*GetScale(),52*GetScale(),RCW_CYLINDER)) return false;
         const auto diff=next-player->GetPosition();
-        if(MagnitudeSq(diff)<130.f*130.f) return false;
+        if(MagnitudeSq(diff)<130.f*130.f){
+            // Preserve classic blocking. New modes can retreat if the player walked into them.
+            if(walk.mode==Footwork::Original || MagnitudeSq(diff)<=MagnitudeSq(at-player->GetPosition()))return false;
+        }
         at=next;
         return true;
     }
@@ -71,9 +98,98 @@ class Target final : public ZCharacter {
                 -fabsf(toward)*90-DotProduct(course,dir)*60;
             if(score>best){course=dir;best=score;}
         }
+        courseAxis=axis;
         remaining=sample(.45f,1.35f);
     }
+    bool clearance(v3 base,float height) {
+        if(height<=0)return true;
+        float h=CHARACTER_HEIGHT*GetScale()+height;
+        return !world()->CheckSolid(base+v3{0,0,h*.5f+3},CHARACTER_RADIUS*GetScale(),h*.5f-3,RCW_CYLINDER);
+    }
+    void moveBot(float dt,bool visible){
+        walk.rotate(dt);
+        auto& s=walk.s;
+        auto p=GetPosition();p.z-=s.lift;
+        const auto start=p;
+        const float cap=400*pace;
+        v3 desired=walk.wish(dt,player->GetPosition()-p,visible)*cap;
+        if(walk.mode==Footwork::Advanced){
+            if(!s.lift && (s.jump-=dt)<=0){
+                s.jump=walk.draw(.85f,2.08f);
+                if(clearance(p,104)){s.vertical=600;++s.jumps;}
+            }
+            if(s.lift>0){
+                auto change=desired-s.velocity;
+                float length=Magnitude(change);
+                if(length>2800*dt)desired=s.velocity+change*(2800*dt/length);
+                if(Magnitude(desired)>cap)desired=Normalized(desired)*cap;
+            }
+            if(s.lift>0 || s.vertical>0){
+                float next=std::max(0.f,s.lift+dt*(s.vertical-900*dt));
+                s.vertical-=1800*dt;
+                if(next>s.lift && !clearance(p,next))s.vertical=0;
+                else s.lift=next;
+                if(!s.lift)s.vertical=0;
+            }
+        }
+        float speed=Magnitude(desired);
+        if(speed>.01f){
+            v3 dir=desired/speed;
+            auto safe=[&](v3& at,v3 delta){
+                v3 next=at;
+                if(!step(next,delta) || !clearance(next,s.lift))return false;
+                at=next;
+                return true;
+            };
+            // Probe ahead before committing, including narrow ledges and stairs.
+            float stride=std::clamp(speed*.05f,12.f,32.f);
+            auto clearSteps=[&](v3 heading){
+                v3 probe=p;
+                int n=0;
+                while(n<3 && safe(probe,heading*stride))++n;
+                return n;
+            };
+            if((s.avoidTime-=dt)>0)dir=s.avoid;
+            if(clearSteps(dir)<2){
+                walk.endFlank();
+                float best=-100;
+                v3 chosen=dir;
+                auto radial=player->GetPosition()-p;radial.z=0;
+                radial=MagnitudeSq(radial)>1?Normalized(radial):dir;
+                const auto tangent=CrossProduct(radial,v3{0,0,1});
+                for(float a:{0.f,.65f,-.65f,1.3f,-1.3f,1.95f,-1.95f,2.6f,-2.6f,3.14159f}){
+                    v3 alt=dir*cosf(a)+CrossProduct(dir,v3{0,0,1})*sinf(a);
+                    int n=clearSteps(alt);if(!n)continue;
+                    float score=n*3+DotProduct(alt,dir)+fabsf(DotProduct(alt,tangent))-
+                        DotProduct(alt,radial)*(s.escape?2.f:0.f);
+                    if(score>best){best=score;chosen=alt;}
+                }
+                dir=chosen;
+                if(DotProduct(dir,tangent)*s.side<-.2f)walk.reverse();
+                s.avoid=dir;s.avoidTime=.17f;
+            }
+            for(float travel=dt*speed;travel>.001f;){
+                float part=std::min(travel,18.f);
+                if(!safe(p,dir*part)){s.avoidTime=0;s.stepTime=s.left=0;break;}
+                travel-=part;
+            }
+        }
+        v3 diff=p-start;diff.z=0;
+        float length=Magnitude(diff);
+        s.left-=length;
+        s.velocity=dt>0?diff/dt:v3{0,0,0};
+        p.z+=s.lift;SetPosition(p);
+        SetVelocity(s.velocity+v3{0,0,s.vertical});
+    }
 public:
+    Footwork walk;
+    enum class Aim { Off, Body, Head };
+    Aim aim=Aim::Off;
+    void changeMode(int id){
+        auto p=GetPosition();p.z-=walk.s.lift;SetPosition(p);
+        walk.select(Footwork::Mode(id));
+        remaining=0;unseen=0;SetVelocity(0,0,0);
+    }
     bool enabled=false, custom=false;
     float pace=1;
     int hits=0;
@@ -88,22 +204,31 @@ public:
             for(float range:{750.f,550.f,400.f,270.f,960.f}){
                 auto p=base+dir*range;
                 if(!stand(p,380,155) || !line(base+v3{0,0,125},p+v3{0,0,100*GetScale()})) continue;
-                SetPosition(p);SetDirection(-dir);SetVisible(true);enabled=true;
-                remaining=.45f;unseen=0;retry=0;course=side*(sample(-1,1)>0?1.f:-1.f);
+                SetPosition(p);courseAxis=-dir;SetDirection(courseAxis);SetVisible(true);enabled=true;
+                walk.restart();remaining=.45f;unseen=0;retry=0;course=side*(sample(-1,1)>0?1.f:-1.f);
                 return true;
             }
         }
         return false;
     }
-    void hide(){retry=0;enabled=false;SetVisible(false);SetVelocity(0,0,0);}
+    void hide(){aim=Aim::Off;retry=0;enabled=false;SetVisible(false);SetVelocity(0,0,0);}
     void spawn(){
         if(!summon()){hide();retry=1;}
     }
     bool IsCollideable() override {return enabled;}
     bool IsAttackable() override {return enabled;}
     void OnKnockback(const rvector&,float) override {}
-    void OnDamaged(ZObject* who,rvector,ZDAMAGETYPE,MMatchWeaponType,float,float,int) override {
-        if(enabled && who==player) ++hits;
+    void OnDamaged(ZObject* who,rvector,ZDAMAGETYPE type,MMatchWeaponType,float damage,float,int) override {
+        if(!enabled || who!=player) return;
+        const bool extend=laser && PracticeFX::beam.active && PracticeFX::beam.contactTime>0 &&
+            (type==ZD_BULLET || type==ZD_BULLET_HEADSHOT);
+        if(!extend)++hits;
+        if(type==ZD_MELEE || type==ZD_KATANA_SPLASH)
+            PracticeFX::emit(GetPosition()+v3{0,0,110*GetScale()},true,false);
+        // The immortal target reports incoming damage without modifying HP or AP.
+        if(damage>0 && std::isfinite(damage))
+            EM_ASM({ if(window['practiceDamage']) window['practiceDamage']($0, $1, $2); },
+                damage, int(type==ZD_BULLET_HEADSHOT), int(extend));
     }
     bool GetHistory(v3* p,v3* d,float,v3* cam=nullptr) override {
         if(p)*p=GetPosition();
@@ -113,11 +238,7 @@ public:
     }
     ZOBJECTHITTEST HitTest(const v3& from,const v3& to,float,v3* out) override {
         if(!enabled)return ZOH_NONE;
-        const auto p=GetPosition();const float s=GetScale();
-        v3 hit{};
-        auto result=PlayerHitTest({0,0,165},{0,0,0},(from-p)/s,(to-p)/s,&hit);
-        if(out && result!=ZOH_NONE)*out=p+hit*s;
-        return result;
+        return Practice::hit(GetPosition(),GetScale(),from,to,out);
     }
     void OnUpdate(float dt) override {
         if (!player) return;
@@ -130,31 +251,70 @@ public:
         dt=std::clamp(dt,0.f,.08f);
         const auto pos=GetPosition();
         const auto eye=player->GetPosition()+v3{0,0,130};
-        if(pace>0 && (Magnitude(pos-eye)>2000 || !line(eye,pos+v3{0,0,110*GetScale()})))unseen+=dt;
+        const bool visible=pace>0 && line(eye,pos+v3{0,0,110*GetScale()});
+        if(pace>0 && (Magnitude(pos-eye)>2000 || !visible))unseen+=dt;
         else unseen=0;
         if(unseen>4){unseen=0;summon();return;}
-        v3 p=pos;
-        if(pace>0){
+        if(walk.mode!=Footwork::Original && pace>0){
+            moveBot(dt,visible);
+        }else if(pace>0){
+            v3 p=pos;
             remaining-=dt;
             if(remaining<=0)choose();
+            // Keep the chosen wander angle relative to the moving player.
+            const auto axis=towardPlayer();
+            const auto up=v3{0,0,1};
+            const auto direction=axis*DotProduct(course,courseAxis)
+                +CrossProduct(axis,up)*DotProduct(course,CrossProduct(courseAxis,up));
             float travel=dt*400.f*pace;
             while(travel>.001f){
                 float stride=std::min(travel,18.f);
-                if(!step(p,course*stride)){remaining=0;break;}
+                if(!step(p,direction*stride)){remaining=0;break;}
                 travel-=stride;
             }
+            SetPosition(p);
+            SetVelocity(MagnitudeSq(p-pos)>.001f?direction*(400.f*pace):v3{0,0,0});
+        }else{
+            SetVelocity(0,0,0);
         }
-        auto diff=p-pos;diff.z=0;
-        const bool moving=MagnitudeSq(diff)>.001f;
-        if(moving){SetDirection(course);SetPosition(p);}
-        SetVelocity(moving?course*(400.f*pace):v3{0,0,0});
-        SetAnimationLower(moving?ZC_STATE_LOWER_RUN_FORWARD:ZC_STATE_LOWER_IDLE1);
+        facePlayer();
         ZCharacter::OnUpdate(dt);
     }
 };
 static Target* bot(){return static_cast<Target*>(target);}
+
+// Only the locally spawned practice target can own a lock. Let cover break
+// tracking without losing the selected mode when the bot comes back into view.
+bool aimPoint(const v3& eye, v3& point){
+    auto* b=bot();
+    if(!b || !b->enabled || b->aim==Target::Aim::Off)return false;
+    const float height=b->aim==Target::Aim::Head ?
+        (Capsule::Head+Capsule::Height)*.5f : (Capsule::Legs+Capsule::Head)*.5f;
+    point=b->GetPosition()+v3{0,0,height*b->GetScale()};
+    auto end=point;
+    return !g_pGame->GetWorld()->GetBsp()->CheckWall(eye,end,1.f,0.f,RCW_SPHERE);
+}
+// Only requested while there are visible numbers. Project with the current
+// camera and normalize against the render size, independent of CSS scaling.
+extern "C" EMSCRIPTEN_KEEPALIVE void PracticeDamageAnchor(){
+    if(!g_pGame || !target || !bot()->enabled) return;
+    // At close range the head can be above the viewport. Anchor to the
+    // top edge if a lower part of the target is still visible.
+    for(float height : {180.f, 95.f, 10.f}){
+        auto point=RGetTransformCoord(target->GetPosition()+v3{0,0,height*target->GetScale()});
+        if(!(point.z>=0 && point.z<=1)) continue;
+        float x=point.x/RGetScreenWidth(), y=point.y/RGetScreenHeight();
+        if(x>=0 && x<=1 && y>=0 && y<=1){
+            EM_ASM({ if(window['practiceAnchor']) window['practiceAnchor']($0, $1); },
+                x, height==180.f ? y : 0.f);
+            break;
+        }
+    }
+}
 static void start(const char* map){
-    player=g_pGame->m_pMyCharacter;target=nullptr;unlimited=false;speed=1;
+    PracticeFX::shots={};
+    PracticeFX::beam={};
+    player=g_pGame->m_pMyCharacter;target=nullptr;unlimited=false;spread=true;laser=false;speed=1;
     if(!player || _stricmp(map,"Thunderstruck")!=0)return;
     auto* t=new Target;
     target=t;
@@ -162,7 +322,7 @@ static void start(const char* map){
     t->custom=ZGetMeshMgr()->AddXml("Model/woman/practice.xml","local_target",true)>=0;
     if(auto* mesh=ZGetMeshMgr()->Get("local_target"))mesh->ReloadAnimation();
     MTD_CharInfo data{};
-    strcpy_safe(data.szName,"Practice");
+    strcpy_safe(data.szName,"fx");
     data.nSex=MMS_FEMALE;data.nLevel=1;data.nHP=100;
     data.nEquipedItemDesc[MMCIP_MELEE]=2;
     t->Create(data);
@@ -171,6 +331,9 @@ static void start(const char* map){
     t->m_pModule_Movable->Active=false;
     g_pGame->m_CharacterManager.Add(t);
     t->spawn();
+}
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmShowHitbox(int on){
+    Capsule::visible=on!=0;
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int PracticeSet(int key,float value){
     if(!g_pGame || !player || player!=g_pGame->m_pMyCharacter || !std::isfinite(value))return 0;
@@ -191,6 +354,26 @@ extern "C" EMSCRIPTEN_KEEPALIVE int PracticeSet(int key,float value){
     case 4:if(!b)return -1;if(!value)b->hide();else if(!b->summon())return -2;break;
     case 5:if(!b)return -1;b->SetScale(std::clamp(value,.5f,2.f));break;
     case 6:if(!b)return -1;b->pace=std::clamp(value,0.f,3.f);break;
+    case 9:
+        if(!b)return -1;
+        if(value<0 || value>Footwork::Hybrid || value!=int(value))return 0;
+        b->changeMode(int(value));break;
+    case 10:if(!b)return -1;b->walk.delay=std::clamp(value,80.f,600.f);b->walk.s.queue.clear();break;
+    case 11:if(!b)return -1;b->walk.distance=std::clamp(value,6.f,14.f);b->walk.s.phaseTime=0;break;
+    case 12:if(!b)return -1;b->walk.randomness=std::clamp(value,0.f,100.f);break;
+    case 25:
+        if(value!=0 && value!=1)return 0;
+        if(laser!=(value!=0))PracticeFX::beam={};
+        laser=value!=0;
+        break;
+    case 24:
+        if(value!=0 && value!=1)return 0;
+        spread=value!=0;break;
+    case 23:
+        if(!b)return -1;
+        if(value!=0 && value!=1 && value!=2)return 0;
+        if(value!=0 && !b->enabled)return -3;
+        b->aim=Target::Aim(int(value));break;
     default:return 0;
     }
     return 1;
@@ -202,11 +385,34 @@ extern "C" EMSCRIPTEN_KEEPALIVE double PracticeGet(int key){
     case 1:return player->GetScale();
     case 2:return speed;
     case 3:return unlimited;
+    case 24:return spread;
+    case 25:return laser;
+    case 28:{
+        auto* gun=player->GetItems()->GetSelectedWeapon();
+        return gun?gun->GetBulletAMagazine():-1;
+    }
+    case 26:return b?b->GetDirection().x:0;
+    case 27:return b?b->GetDirection().y:0;
     case 4:return b?int(b->enabled):-1;
     case 5:return b?b->GetScale():0;
     case 6:return b?b->pace:0;
     case 7:return b?b->hits:0;
     case 8:return b && b->custom;
+    case 9:return b?int(b->walk.selected):-1;
+    case 22:return b?int(b->walk.mode):-1;
+    case 23:return b?int(b->aim):-1;
+    case 10:return b?b->walk.delay:-1;
+    case 11:return b?b->walk.distance:-1;
+    case 12:return b?b->walk.randomness:-1;
+    case 13:return player->GetPosition().x;
+    case 14:return player->GetPosition().y;
+    case 15:return player->GetPosition().z;
+    case 16:return b?b->GetPosition().x:0;
+    case 17:return b?b->GetPosition().y:0;
+    case 18:return b?b->GetPosition().z:0;
+    case 19:return b?b->walk.s.lift:0;
+    case 20:return b?b->walk.s.reactions:0;
+    case 21:return b?b->walk.s.turns:0;
     default:return -1;
     }
 }

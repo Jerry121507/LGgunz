@@ -13,7 +13,17 @@
 常用操作
 Esc 打开设置。若浏览器先退出全屏或释放鼠标，可点击画面上方的“设置”。
 F2 进入控制台，F3 返回大厅，F5 刷新。按 V 切换视角。浏览器按 Esc 后可能需要再次点击画面捕获鼠标。
+设置 → 伤害可预览并开关 Bot 伤害数字，调整样式、密集程度、字号、时长和普通命中、爆头的颜色。
+设置 → 伤害 → 命中血雾可调整开关、大小、浓度和颜色。支持透明 PNG，放入 Effects/BloodMist/mist.png 后重新进图，选择自定义雾形。
 设置 → 控制台中可输入 size 1.2、speed 1.5、ammo on 等命令，输入 help 查看示例。
+设置 → 视角 → 居中射击独立于视角切换，第一人称可选显示居中枪械。
+设置 → 画面 → 角色状态显示可选左上角完整显示或底部仅显示血量。
+Thunderstruck 的练习 Bot 名为 fx。
+lighting gun 开启无散布的半透明蓝色激光。按住左键持续发射，松开即停。lighting gun off 恢复普通射击。所有步法下 Bot 都会面向玩家。
+spread off 关闭子弹散布，spread on 恢复，spread 查看状态。reset 或重新进图会恢复原有散布。
+coords on / coords off 显示或隐藏玩家坐标。输入 coords 可查看一次。
+Thunderstruck 仅通过指令开启自动锁定。aim body 锁身，aim head 锁头，aim off 关闭，aim 查询。仍需手动开火。bot off、reset 或重新进图会关闭锁定。
+Thunderstruck 可在控制台选择步法，bot mode hybrid 综合轮换，bot mode nacl 开启压迫走位，bot mode original 切回原版。
 Thunderstruck 自动加载本地练习 Bot。保持 Skins 文件夹内的原始皮肤文件名。地图和皮肤可在大厅刷新。
 在“资源替换”中启用外部资源，即可使用文件夹中现有的 R-99 等替换内容。
 Windows 的设置和自选壁纸保存在 %LOCALAPPDATA%\GunZOffline。控制台参数仅本次练习有效。

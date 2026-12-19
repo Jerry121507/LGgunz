@@ -1,6 +1,10 @@
 ﻿#include "stdafx.h"
 #include "ZGameClient.h"
 #include "ZCombatInterface.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/LocalHUD.h"
+#include <emscripten.h>
+#endif
 #include "ZGameInterface.h"
 #include "ZInterfaceItem.h"
 #include "ZInterfaceListener.h"
@@ -537,13 +541,22 @@ void ZCombatInterface::OnDraw(MDrawContext* pDC)
 
 		char buffer[256];
 
+		bool showPanel = true;
+#ifdef __EMSCRIPTEN__
+        showPanel = !LocalHUD::healthOnly;
+        if (!showPanel) {
+            EM_ASM({
+                if (window['localHealth']) window['localHealth']($0, $1);
+            }, int(pCharacter->GetHP()), int(pCharacter->GetProperty()->fMaxHP));
+        }
+#endif
 		sprintf_safe(buffer, "%d  %s", pCharacter->GetProperty()->nLevel, pCharacter->GetProperty()->szName);
 
 		if ((ZApplication::GetGame()->GetMatch()->GetMatchType() != MMATCH_GAMETYPE_DUEL)
 			|| (!pCharacter->IsObserverTarget()))
 		{
 			float fCenterVert = 0.018f - (float)pFont->GetHeight() / (float)RGetScreenHeight() / 2;
-			TextRelative(pDC, 100.f / 800.f, fCenterVert, buffer);
+			if (showPanel) TextRelative(pDC, 100.f / 800.f, fCenterVert, buffer);
 		}
 
 		if (ZGetGame()->GetMatch()->GetMatchType() == MMATCH_GAMETYPE_GUNGAME)
@@ -564,10 +577,12 @@ void ZCombatInterface::OnDraw(MDrawContext* pDC)
 		}
 
 #ifdef DRAW_HPAP_NUMBERS
-		sprintf_safe(buffer, "%d", pCharacter->GetHP());
-		TextRelative(pDC, 84.f / 800.f, 24.f / 600.f, buffer);
-		sprintf_safe(buffer, "%d", pCharacter->GetAP());
-		TextRelative(pDC, 84.f / 800.f, 51.f / 600.f, buffer);
+		if (showPanel) {
+			sprintf_safe(buffer, "%d", pCharacter->GetHP());
+			TextRelative(pDC, 84.f / 800.f, 24.f / 600.f, buffer);
+			sprintf_safe(buffer, "%d", pCharacter->GetAP());
+			TextRelative(pDC, 84.f / 800.f, 51.f / 600.f, buffer);
+		}
 #endif
 
 		if ( ZApplication::GetGame()->GetMatch()->GetMatchType() == MMATCH_GAMETYPE_DUEL)

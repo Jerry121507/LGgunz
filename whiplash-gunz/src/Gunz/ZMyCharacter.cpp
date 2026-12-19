@@ -20,6 +20,10 @@ desc : 무기 사용 키 커스터마이즈 관련
 #include "ZGameConst.h"
 #include "ZInput.h"
 #include "HitRegistration.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/Practice.h"
+#include "../wasm/PracticeFX.h"
+#endif
 #include "MUtil.h"
 #include "RBspObject.h"
 #include "ZPickInfo.h"
@@ -678,6 +682,13 @@ void ZMyCharacter::OnShotRange()
 
 void ZMyCharacter::CalcRangeShotControllability(rvector& vOutDir, const rvector& vSrcDir, int nControllability, u32 Seed)
 {
+#ifdef __EMSCRIPTEN__
+	if (this == Practice::player && !Practice::useSpread())
+	{
+		vOutDir = vSrcDir;
+		return;
+	}
+#endif
 	::CalcRangeShotControllability(vOutDir, vSrcDir, nControllability, Seed, m_fCAFactor);
 	IncreaseCAFactor();
 }
@@ -1226,6 +1237,22 @@ void ZMyCharacter::ProcessShot()
 	int nParts = (int)GetItems()->GetSelectedWeaponParts();
 
 	if (nParts<0 || nParts > MMCIP_END - 1) return;
+
+#ifdef __EMSCRIPTEN__
+	// Use the same input, stance and reload checks, but never start a bullet
+	// attack, recoil animation, gunshot or muzzle flash for a held beam.
+	if (Practice::laser && this == Practice::player &&
+		(nParts == MMCIP_PRIMARY || nParts == MMCIP_SECONDARY))
+	{
+		auto* desc = GetItems()->GetSelectedWeapon()->GetDesc();
+		if (desc && desc->m_nType == MMIT_RANGE && desc->m_nWeaponType != MWT_ROCKET)
+		{
+			if (desc->m_nWeaponType != MWT_SNIFER || m_bSniferMode)
+				PracticeFX::beam.requestedSlot = nParts;
+			return;
+		}
+	}
+#endif
 
 	if (GetItems()->GetSelectedWeapon()->GetDesc()->m_nType != MMIT_MELEE)
 		if (m_fNextShotTimeType[nParts] > g_pGame->GetTime())

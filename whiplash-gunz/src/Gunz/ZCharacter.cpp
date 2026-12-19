@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #ifdef __EMSCRIPTEN__
 #include "../wasm/Practice.h"
+#include "../wasm/PracticeHit.h"
+#include "../wasm/PracticeHair.h"
 #endif
 #include "ZApplication.h"
 #include "ZGame.h"
@@ -859,7 +861,16 @@ void ZCharacter::OnDraw()
 	float dist = Magnitude(cpos);
 
 	m_pVMesh->SetClothValue(g_pGame != nullptr, fabs(dist));
+#ifdef __EMSCRIPTEN__
+    PracticeHair::active=this==Practice::player ? &PracticeHair::player :
+                         this==Practice::target ? &PracticeHair::target : nullptr;
+    PracticeHair::time=g_pGame->GetTime();
+    PracticeHair::scale=GetScale();
+#endif
 	m_pVMesh->Render(false);
+#ifdef __EMSCRIPTEN__
+    PracticeHair::active=nullptr;
+#endif
 
 	m_bRendered = m_pVMesh->m_bIsRender;
 
@@ -2883,7 +2894,11 @@ void ZCharacter::InitRound()
 
 ZOBJECTHITTEST ZCharacter::HitTest(const rvector& origin, const rvector& to,float fTime,rvector *pOutPos)
 {
-	v3 Head, Foot;
+#ifdef __EMSCRIPTEN__
+    if (Practice::player && g_pGame && g_pGame->m_pMyCharacter==Practice::player)
+        return Practice::hit(GetPosition(),GetScale(),origin,to,pOutPos);
+#endif
+    v3 Head, Foot;
 	GetPositions(&Head, &Foot, fTime);
 	return PlayerHitTest(Head, Foot, origin, to, pOutPos);
 }

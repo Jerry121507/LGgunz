@@ -42,6 +42,20 @@ struct Catalog: Encodable {
             assets[String(cString:sqlite3_column_text(stmt,0))] = Int(sqlite3_column_int(stmt,1))
         }
     }
+    // A data-only mask, never code. Keep optional artwork outside the settings store.
+    func mistMask() -> String? {
+        let file=library.root.appendingPathComponent("Effects/BloodMist/mist.png")
+        guard file.resolvingSymlinksInPath().path == file.path,
+              let info=try? file.resourceValues(forKeys:[.fileSizeKey,.isRegularFileKey]),
+              info.isRegularFile==true,let size=info.fileSize, (33...2097152).contains(size),
+              let data=try? Data(contentsOf:file), data.count==size,
+              data.starts(with:[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]) else {return nil}
+        for offset in [16,20] {
+            let n=data[offset..<(offset+4)].reduce(0){$0*256+Int($1)}
+            guard (1...2048).contains(n) else {return nil}
+        }
+        return data.base64EncodedString()
+    }
     func read(_ path:String) throws -> Data {
         guard path.hasPrefix("/game-data/") else {
             let file = dir.appendingPathComponent("Site").appendingPathComponent(String(path.dropFirst()))
@@ -55,6 +69,7 @@ struct Catalog: Encodable {
                 var data = Data("window.localSettings=".utf8)
                 data.append(try JSONSerialization.data(withJSONObject:initial))
                 data.append(Data(";window.localFullScreen=\(NSApp.windows.contains(where: {$0.styleMask.contains(.fullScreen)}));\n".utf8))
+                if let mask=mistMask(){data.append(Data("window.localMistMask='\(mask)';\n".utf8))}
                 data.append(try Data(contentsOf:file))
                 return data
             }

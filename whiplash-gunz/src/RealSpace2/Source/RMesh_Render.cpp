@@ -119,6 +119,7 @@ static void AimLocalHands(RMesh& mesh, RVisualMesh& body, const rmatrix& world)
 
     auto direction = Normalized(RCameraDirection);
     auto pivot = RCameraPosition + direction * 45.f;
+    v3 muzzleOffset{0,0,0};
     if (rig == &mesh && held == socket) {
         auto mount = rest;
         if (body.m_isScale) mount *= body.m_ScaleMat;
@@ -128,15 +129,23 @@ static void AimLocalHands(RMesh& mesh, RVisualMesh& body, const rmatrix& world)
         if (DotProduct(direction, axis) > 0.8f) {
             direction = axis;
             pivot = GetTransPos(mount);
+            if (LocalHands::centered) {
+                // Imported guns can have their barrel offset from the grip socket.
+                auto* weapon = body.GetSelectWeaponVMesh();
+                v3 local;
+                if (weapon && weapon->GetWeaponDummyPos(weapon_dummy_muzzle_flash,&local,false))
+                    muzzleOffset = TransformCoord(local, mount) - pivot;
+            }
         }
     }
 
     // Preserve the grip's original screen position plus the slider percentages.
     // Moving the eye sideways leaves the barrel's vanishing point at screen center.
     auto grip = TransformCoord(pivot, RView);
-    grip.x += LocalHands::offsetX * grip.z / RProjection._11;
-    grip.y += LocalHands::offsetY * grip.z / RProjection._22;
     auto right = Normalized(CrossProduct(RCameraUp, direction));
+    if (LocalHands::centered) grip.x = -DotProduct(muzzleOffset,right);
+    else grip.x += LocalHands::offsetX * grip.z / RProjection._11;
+    grip.y += LocalHands::offsetY * grip.z / RProjection._22;
     auto up = CrossProduct(direction, right);
     // Roll the local camera about the barrel, then solve for the same grip
     // coordinates in the rolled frame. Positive angles cant the gun right.

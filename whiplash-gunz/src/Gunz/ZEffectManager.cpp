@@ -5,6 +5,10 @@
 #include "ZEffectLightFragment.h"
 #include "ZEffectSmoke.h"
 #include "ZEffectLightTracer.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/Practice.h"
+#include "ZCamera.h"
+#endif
 #include "ZEffectStaticMesh.h"
 #include "ZEffectAniMesh.h"
 #include "ZGame.h"
@@ -1440,8 +1444,12 @@ void ZEffectManager::AddShotEffect(rvector* pSource, int size, const rvector& Ta
 
 	ZEffect* pNew = NULL;
 
-	if(rand()%5==0){
-		pNew = new ZEffectLightTracer(m_pEBSLightTracer, Source, Target);
+	if(rand()%5==0
+#ifdef __EMSCRIPTEN__
+        && !(pObj && pObj==Practice::player && (Practice::laser || (ZGetCamera() && ZGetCamera()->IsFirstPerson())))
+#endif
+    ){
+        pNew = new ZEffectLightTracer(m_pEBSLightTracer, Source, Target);
 		Add(pNew); pNew = NULL;
 	}
 

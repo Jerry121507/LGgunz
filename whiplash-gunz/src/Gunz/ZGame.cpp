@@ -1,6 +1,8 @@
 #include "stdafx.h"
 #ifdef __EMSCRIPTEN__
 #include "../wasm/Practice.h"
+#include "../wasm/PracticeFX.h"
+#include "../wasm/LocalHands.h"
 #endif
 #include <cfloat>
 
@@ -543,6 +545,9 @@ void ZGame::Destroy()
 #ifdef __EMSCRIPTEN__
     Practice::player=Practice::target=nullptr;
     Practice::unlimited=false;
+    Practice::spread=true;
+    Practice::laser=false;
+    PracticeFX::beam={};
 #endif
 	if (IsReplay())
 	{
@@ -660,6 +665,98 @@ void ZGame::OnGameResponseTimeSync(u64 nLocalTimeStamp, u64 nGlobalTimeSync)
 	SetReadyState(ZGAME_READYSTATE_RUN);
 }
 
+#ifdef __EMSCRIPTEN__
+// Convert the gun's magazine to beam time. A short tap only spends part
+// of the purchased interval. Reloading and infinite ammo retain their roles.
+static float BeamTime(ZGame& game, ZItem* gun, int slot, float dt, float interval)
+{
+    if (Practice::unlimited) return dt;
+    auto& left = PracticeFX::beam.remaining[slot == MMCIP_PRIMARY ? 0 : 1];
+    if (left < dt && gun->GetBulletAMagazine() > 0) {
+        auto* checker = game.GetDataChecker();
+        auto* address = (BYTE*)gun->GetAMagazinePointer();
+        auto* node = checker->FindCheck(address);
+        if (node && !node->UpdateChecksum()) {
+            checker->BringError();
+            return 0;
+        }
+        while (left < dt && gun->Shot()) left += interval;
+        checker->RenewCheck(address, sizeof(int));
+    }
+    const float used = std::min(dt, left);
+    left -= used;
+    if (used == 0 && gun->GetBullet() > 0) ZPostReload();
+    return used;
+}
+
+static void UpdatePracticeBeam(ZGame& game, float dt)
+{
+    auto& beam = PracticeFX::beam;
+    const int slot = beam.requestedSlot;
+    beam.requestedSlot = -1;
+    beam.active = false;
+    auto* player = game.m_pMyCharacter;
+    auto* target = Practice::target;
+    if (!player || player != Practice::player || player->IsDead() || !ZGetCamera()) {
+        beam.contactTime = beam.mistDelay = 0;
+        return;
+    }
+    auto* gun = player->GetItems()->GetSelectedWeapon();
+    auto* desc = gun ? gun->GetDesc() : nullptr;
+    float used = 0, interval = 0;
+    if (slot >= 0 && slot == player->GetItems()->GetSelectedWeaponParts() && desc &&
+        player->GetStateUpper() != ZC_STATE_UPPER_RELOAD && player->GetStateUpper() != ZC_STATE_UPPER_LOAD) {
+        interval = std::max(.001f, desc->m_nDelay * .001f);
+        used = BeamTime(game, gun, slot, std::clamp(dt, 0.f, .1f), interval);
+    }
+    bool contact = false, head = false;
+    if (used > 0) {
+        beam.active = true;
+        const v3 dir = RCameraDirection;
+        v3 start = RCameraPosition;
+        if (!ZGetCamera()->IsFirstPerson()) {
+            const v3 body = player->GetPosition() + v3{0,0,100.f*player->GetScale()};
+            start += dir * std::max(0.f, DotProduct(body-start, dir));
+        }
+        constexpr DWORD flags = RM_FLAG_ADDITIVE | RM_FLAG_HIDE | RM_FLAG_PASSBULLET | RM_FLAG_PASSROCKET;
+        ZPICKINFO pick{};
+        beam.end = start + dir * 10000.f;
+        if (game.PickTo(player,start,beam.end,&pick,flags)) {
+            beam.end = pick.bBspPicked ? pick.bpi.PickPos : pick.info.vOut;
+            contact = target && pick.pObject == target && game.IsAttackable(player,target);
+            head = contact && pick.info.parts == eq_parts_head;
+        }
+        // The shoulder camera may see around a corner while the gun is blocked.
+        if (!ZGetCamera()->IsFirstPerson()) {
+            v3 muzzle;
+            RBSPPICKINFO wall{};
+            if (player->GetWeaponTypePos(weapon_dummy_muzzle_flash,&muzzle) &&
+                game.GetWorld()->GetBsp()->PickTo(muzzle,beam.end,&wall,flags) &&
+                // BSP leaves may include triangles beyond the requested segment.
+                MagnitudeSq(wall.PickPos-muzzle) < MagnitudeSq(beam.end-muzzle)) {
+                beam.end = wall.PickPos;
+                contact = false;
+            }
+        }
+    }
+
+    // Register the first contact in this update. Only the displayed number
+    // groups successive samples, and no damage is deferred until release.
+    if (!contact) { beam.contactTime = beam.mistDelay = 0; return; }
+    if (head != beam.head || beam.contactTime >= .1f) beam.contactTime = 0;
+    beam.head = head;
+    const int pellets = desc->m_nWeaponType == MWT_SHOTGUN ? SHOTGUN_BULLET_COUNT : 1;
+    const float amount = CalcActualDamage(player,target,desc->m_nDamage*pellets) * used / interval;
+    target->OnDamaged(player,player->GetPosition(),head?ZD_BULLET_HEADSHOT:ZD_BULLET,
+        desc->m_nWeaponType,amount,1.f);
+    beam.contactTime += used;
+    if ((beam.mistDelay -= used) <= 0) {
+        PracticeFX::emit(beam.end,true,false);
+        beam.mistDelay = .12f;
+    }
+}
+#endif
+
 void ZGame::Update(float fElapsed)
 {
 	if (CheckGameReady() == false) {
@@ -731,6 +828,9 @@ void ZGame::Update(float fElapsed)
 		ZGetStencilLight()->Update();
 
 	OnCameraUpdate(fElapsed);
+#ifdef __EMSCRIPTEN__
+	if (Practice::laser) UpdatePracticeBeam(*this, fElapsed);
+#endif
 }
 
 
@@ -2045,12 +2145,13 @@ void ZGame::OnDamage(const MUID& uid, const MUID& tuid,int damage)
 {
 }
 
-// Only suppress effects attached to the local first-person weapon.
+// Centered tracers also replace the local third-person muzzle effects.
 // World impacts, projectiles, sound and the third-person model stay intact.
 static bool HideLocalMuzzleEffects(const ZObject* shooter)
 {
 #ifdef __EMSCRIPTEN__
-	return shooter && shooter == Practice::player && ZGetCamera() && ZGetCamera()->IsFirstPerson();
+	return shooter && shooter == Practice::player && ZGetCamera() &&
+		(ZGetCamera()->IsFirstPerson() || LocalHands::centered);
 #else
 	return false;
 #endif
@@ -2915,7 +3016,20 @@ ShotInfo ZGame::DoOneShot(ZObject* pOwner, v3 SrcPos, v3 DestPos, float ShotTime
 		ret.TargetType = ZTT_NOTHING;
 	}
 
-	return ret;
+#ifdef __EMSCRIPTEN__
+    if (pOwner && pOwner == Practice::player) {
+        const bool hit = ret.HitEnemy && Practice::target && pickinfo.pObject == Practice::target;
+        // Only one beam per shell. Pellet hits still receive individual impact positions.
+        bool trace = HideLocalMuzzleEffects(pOwner);
+        if(pDesc->m_nWeaponType==MWT_SHOTGUN){
+            static float lastShell = -1;
+            trace = trace && lastShell!=ShotTime;
+            lastShell=ShotTime;
+        }
+        PracticeFX::emit(ret.HitPos,hit,trace);
+    }
+#endif
+    return ret;
 }
 
 void ZGame::OnPeerShot_Range(MMatchCharItemParts sel_type, ZObject* pOwner, float fShotTime,
@@ -3093,10 +3207,15 @@ void ZGame::OnPeerShot_Shotgun(ZItem *pItem, ZCharacter* pOwnerCharacter, float 
 	};
 
 	auto DirGen = GetShotgunPelletDirGenerator(origdir, seed);
+#ifdef __EMSCRIPTEN__
+	const bool spreadPellets = pOwnerCharacter != Practice::player || Practice::useSpread();
+#else
+	constexpr bool spreadPellets = true;
+#endif
 
 	for (int i = 0; i < SHOTGUN_BULLET_COUNT; i++)
 	{
-		auto dir = DirGen();
+		auto dir = spreadPellets ? DirGen() : origdir;
 
 		auto from = pos;
 		auto to = pos + dir * 10000;

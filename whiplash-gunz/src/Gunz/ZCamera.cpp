@@ -15,6 +15,9 @@
 #include "ZInput.h"
 #include "ZConfiguration.h"
 #include "RGMain.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/Practice.h"
+#endif
 
 #define CAMERA_TRACKSPEED			0.2f
 #define CAMERA_WALL_TRACKSPEED		0.7f
@@ -146,6 +149,26 @@ void ZCamera::Update(float fElapsed)
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Track by rotating the local view only. Keep shot spread, gun position,
+	// hit registration and input for firing entirely in the usual code path.
+	v3 aim;
+	const v3 eye = PlayerPosition + v3{ 0, 0, 165.f * pTargetCharacter->GetScale() };
+	const bool tracking = pTargetCharacter == Practice::player && !Observing &&
+		!Observer.IsVisible() && GetLookMode() == ZCAMERA_DEFAULT &&
+		!pTargetCharacter->IsDead() && PlayerPosition.z > DIE_CRITICAL_LINE &&
+		Practice::aimPoint(eye, aim);
+	auto facePoint = [&](const v3& origin) {
+		const v3 delta = aim - origin;
+		const float xy = sqrtf(delta.x * delta.x + delta.y * delta.y);
+		if (xy < .01f) return;
+		m_fAngleZ = atan2f(delta.y, delta.x);
+		m_fAngleX = std::clamp(atan2f(xy, delta.z), CAMERA_ANGLEX_MIN, CAMERA_ANGLEX_MAX);
+		dir = GetCurrentDir();
+	};
+	if (tracking) facePoint(m_FirstPerson ? eye : m_Target);
+#endif
+
 	// Anchor to the collision body instead of the animated head so rolls and
 	// wall runs don't rotate the horizon. No shoulder offset or trailing camera.
 	if (m_FirstPerson && GetLookMode() == ZCAMERA_DEFAULT && !Observing &&
@@ -216,6 +239,10 @@ void ZCamera::Update(float fElapsed)
 		}
 	}
 
+#ifdef __EMSCRIPTEN__
+	// Third-person shoulder offset, height and collision correction affect the final ray.
+	if (tracking) facePoint(m_Position + shockoffset);
+#endif
 	v3 up{ 0, 0, 1 };
 	if (m_bShocked)
 	{

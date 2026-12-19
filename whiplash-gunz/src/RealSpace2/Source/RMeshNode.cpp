@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #ifdef __EMSCRIPTEN__
 #include "../../wasm/LocalHands.h"
+#include "../../wasm/PracticeHair.h"
 #endif
 
 #include <stdio.h>
@@ -615,6 +616,33 @@ void RMeshNode::UpdateNodeBuffer()
         (m_PartsType == eq_parts_chest || m_PartsType == eq_parts_hands);
     static std::vector<rvector> posed;
     static std::vector<unsigned char> sleeve;
+    // Only the imported long hair uses this material. Warp the temporary
+    // vertex upload, never the shared rest mesh, weapon pass or collision.
+    if (PracticeHair::active && !LocalHands::active() && m_PartsType==eq_parts_head &&
+        m_physique_num==m_point_num && m_nMtrlCnt==1 && m_pMtrlTable && m_pMtrlTable[0] &&
+        strstr(m_pMtrlTable[0]->m_name,"saya11.tga")) {
+        auto& guide=*PracticeHair::active;
+        const auto& w=m_ModelWorldMatrix;
+        const auto side=Normalized(v3{w._11,w._12,w._13});
+        const auto back=Normalized(v3{w._31,w._32,w._33});
+        guide.advance(PracticeHair::time,GetTransPos(w),side,back,PracticeHair::scale);
+        posed.assign(pP,pP+m_point_num);
+        for(int i=0;i<m_point_num;++i){
+            const auto& skin=m_physique[i];
+            if(!skin.m_num)continue;
+            const auto bone=m_pBaseMesh->m_data[skin.m_parent_id[0]];
+            if(!bone)continue;
+            // Bind-space arc length stays stable even when the head pitches.
+            const auto rest=TransformCoord(skin.m_offset[0],bone->m_mat_base);
+            const float depth=148.f-rest.y;
+            if(depth<=0)continue;
+            auto shift=guide.offset(depth);
+            // Keep the two short face-framing strands in front of the shoulders.
+            shift*=.14f+.86f*std::clamp((rest.z+2.f)/9.f,0.f,1.f);
+            posed[i]+=shift;
+        }
+        pP=posed.data();
+    }
     if (arms) {
         const auto* bip = m_pBaseMesh->m_pVisualMesh->m_pBipMatrix;
         const ArmPose left(bip, true), right(bip, false);

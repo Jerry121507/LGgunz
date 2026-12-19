@@ -12,6 +12,7 @@ const sections = [
     ['keys','按键','M2 5H22V19H2ZM6 10h1m4 0h1m4 0h1M8 14H16'],
     ['aim','准星','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M12 1V7M12 17V23M1 12H7M17 12H23']
 ];
+sections.push(['damage','伤害','M3 19L9 12L13 16L21 5M14 5H21V12']);
 sections.push(['console','控制台','M2 4H22V20H2ZM6 9L9 12L6 15M12 15H18']);
 const bindings = [
     ['Forward','前进','KeyW'],['Back','后退','KeyS'],['Left','左移','KeyA'],['Right','右移','KeyD'],
@@ -32,13 +33,395 @@ const styles={original:'原版动态',cross:'十字',gap:'空心十字',dot:'圆
 const colors=['#72ff9a','#ffffff','#5be5ff','#ffdb62','#ff574c','#f888ff'];
 const mapLevels=['原版','中','低','极低','纯白模型'];
 const mapNotes=['保留地图原有的纹理和光影。','减少远处的纹理细节。','进一步柔化墙面和地面纹理。','Archetype · 用色块和明暗表现地图。','关闭明暗后，地图表面将呈纯白色。'];
-const defaults = {mapQuality:0,whiteShade:true,firstPerson:false,fov:70,gunX:0,gunY:0,gunRoll:0,hideHands:false,frameRate:window.localSettings?.rateAvailable===false?60:120,resolution:'auto',scale:125,fps:false,sensitivity:100,invert:false,music:30,effects:30,
+// Original 10 × 12 arena numerals. Drawing the counters with even-odd paths
+// keeps the same weight at small sizes on both standard and Retina panels.
+const digits=[
+    'M2 0H8L10 2V10L8 12H2L0 10V2ZM3 2L2.5 2.5V9.5L3 10H7L7.5 9.5V2.5L7 2Z',
+    'M1 2L4 0H7V10H10V12H1V10H4.4V2.7L1 4Z',
+    'M0 2L2 0H8L10 2V5L8.4 6.6L2.5 8.5V10H10V12H0V8L1.5 6.5L7.5 4.6V2.5L7 2H3L2.5 2.5V3.5H0Z',
+    'M0 0H8L10 2V4.7L8.7 6L10 7.3V10L8 12H0V10H7L7.5 9.5V7.5L7 7H2.5V5H7L7.5 4.5V2.5L7 2H0Z',
+    'M5.5 0H9V7H10V9H9V12H6.5V9H0V6.4ZM6.5 2.5L2.7 7H6.5Z',
+    'M0 0H10L9 2H2.5V4.7H8L10 6.7V10L8 12H0V10H7L7.5 9.5V7.2L7 6.7H0Z',
+    'M2.5 0H10L9 2H3.5L2.5 3V4.7H8L10 6.7V10L8 12H2L0 10V2.5ZM2.5 6.7V9.5L3 10H7L7.5 9.5V7.2L7 6.7Z',
+    'M0 0H10V2L5 12H2.1L7.2 2.2H0Z',
+    'M2 0H8L10 2V4.7L8.7 6L10 7.3V10L8 12H2L0 10V7.3L1.3 6L0 4.7V2ZM3 2L2.5 2.5V4.5L3 5H7L7.5 4.5V2.5L7 2ZM3 7L2.5 7.5V9.5L3 10H7L7.5 9.5V7.5L7 7Z',
+    'M2 0H8L10 2V9.5L7.5 12H0L1 10H6.5L7.5 9V7.3H2L0 5.3V2ZM3 2L2.5 2.5V4.8L3 5.3H7.5V2.5L7 2Z'
+];
+function drawDamage(node,amount){
+    drawArenaNumber(node,Math.max(1,Math.round(amount)));
+}
+function drawArenaNumber(node,amount){
+    const value=String(amount);
+    const width=value.length*11.5-1.5;
+    node.style.width=width/12+'em';
+    node.innerHTML='<svg viewBox="0 0 '+width+' 12" fill="currentColor" fill-rule="evenodd">'+
+        Array.from(value,(d,i)=>'<path transform="translate('+i*11.5+' 0)" d="'+digits[d]+'"/>').join('')+'</svg>';
+    node.dataset.amount=value;
+}
+const damageStyles={arena:'竞技场 · 散开上飘',float:'向上飘动',pop:'弹跳放大',plain:'静态淡出'};
+const damageModes={
+    low:{label:'精简 · 连击累计',limit:1,merge:450},
+    normal:{label:'适中 · 短时合并',limit:4,merge:160},
+    high:{label:'密集 · 逐次显示',limit:9,merge:0}
+};
+const damageDefaults={mistOn:true,mistSize:100,mistDensity:65,mistColor:'#d32636',mistSource:'builtin',damageOn:true,damageStyle:'arena',damageDensity:'high',damageGap:4,
+    damageSize:10,damageTime:6,damageColor:'#ffffff',headColor:'#ffffff'};
+
+// The preview and the in-game overlay share the same burst grouping and animation.
+function damageLayer(root){
+    let labels=[], lane=0;
+    function clear(){
+        for(const entry of labels) entry.animation.cancel();
+        labels=[]; lane=0;
+        root.replaceChildren();
+    }
+    function hit(amount,head,extend=false){
+        if(!p.damageOn || !(amount>0) || !Number.isFinite(amount)) return;
+        const now=performance.now(), mode=damageModes[p.damageDensity];
+        let entry=labels.at(-1);
+        if(extend && entry && now-entry.last<180){
+            entry.total+=amount;entry.last=now;
+            if(Number(entry.node.dataset.amount)!==Math.max(1,Math.round(entry.total)))drawDamage(entry.node,entry.total);
+            return;
+        }
+        const streak=p.damageDensity==='low';
+        if(entry && now-entry.last<p.damageTime*100 && now-(streak?entry.last:entry.start)<mode.merge){
+            entry.animation.cancel();
+        }else{
+            if(labels.length>=mode.limit){
+                const old=labels.shift();
+                old.animation.cancel();
+                old.node.remove();
+            }
+            if(!labels.length) lane=0;
+            const node=document.createElement('span');
+            node.className='gz-damage-number';
+            root.append(node);
+            entry={node,start:now,total:0,head:false,slot:lane++};
+            labels.push(entry);
+        }
+        entry.total+=amount;
+        entry.last=now;
+        entry.head ||= head;
+        const node=entry.node;
+        drawDamage(node,entry.total);
+        node.style.color=entry.head?p.headColor:p.damageColor;
+        node.style.fontSize=p.damageSize+'px';
+        const motion=matchMedia('(prefers-reduced-motion: reduce)').matches?'plain':p.damageStyle;
+        let keys;
+        if(motion==='arena'){
+            // Each hit takes its own path relative to the live head position.
+            // Alternate sides so the latest shot stays readable during a burst.
+            const side=streak?0:entry.slot%2?1:-1;
+            const x=side*(.88+Math.random()*.35);
+            const drift=side*(.15+Math.random()*1.95);
+            const rise=4.7+Math.random()*.45;
+            const point=(t,opacity)=>({
+                transform:'translate(calc(-50% + '+(x+drift*t)+'em),'+(-rise*t)+'em)',
+                opacity,offset:t
+            });
+            keys=[point(0,1),point(.72,1),point(1,0)];
+        }else{
+            const cols=Math.sqrt(mode.limit), column=entry.slot%cols;
+            const x=cols===1?0:cols===2?(column?1:-1)*1.66:[0,-2.62,2.62][column];
+            node.style.left=x+'em';
+            let row=0;
+            for(let i=labels.length-1;i>=0;i--){
+                const other=labels[i];
+                if(other.slot%cols===column) other.node.style.bottom=(row++*1.23)+'em';
+            }
+            const lift=motion==='float'?1.1:0;
+            const key=(y,scale,opacity,offset)=>({transform:'translate(-50%,'+y+'em) scale('+scale+')',opacity,offset});
+            keys=[key(0,motion==='pop' ? .65 : 1,1,0),
+                key(-lift*.13,motion==='pop'?1.26:1,1,.12),
+                key(-lift*.32,1,1,.28),key(-lift*.72,1,1,.68),key(-lift,1,0,1)];
+        }
+        entry.animation=node.animate(keys,{duration:p.damageTime*100});
+        entry.animation.onfinish=()=>{
+            node.remove();
+            labels=labels.filter(item=>item!==entry);
+        };
+    }
+    return {hit,clear};
+}
+// The same mask renderer serves the preview and world hits. Only alpha is
+// used from a local PNG. The preset's colour and density stay independent.
+const impactPaint=(()=>{
+    let mask=null, tint='', stamp=null, maskStatus='未找到自定义贴图';
+    const make=()=>{const c=document.createElement('canvas');c.width=c.height=160;return c};
+    function random(seed){
+        return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+    }
+    function cloud(){
+        const c=make(),ctx=c.getContext('2d'),rnd=random(627);
+        for(let i=0;i<148;i++){
+            const t=rnd()*Math.PI*2,d=Math.pow(rnd(),.64)*55;
+            const r=(.24+rnd()*.76)*(72-d)*.55,x=80+d*Math.cos(t),y=80+d*Math.sin(t);
+            const g=ctx.createRadialGradient(x,y,0,x,y,r);
+            g.addColorStop(0,'rgba(255,255,255,.55)');
+            g.addColorStop(.48,'rgba(255,255,255,.19)');
+            g.addColorStop(1,'rgba(255,255,255,0)');
+            ctx.fillStyle=g;ctx.fillRect(x-r,y-r,2*r,2*r);
+        }
+        return c;
+    }
+    const original=cloud();
+    async function load(){
+        if(!window.localMistMask)return;
+        try{
+            const img=new Image();
+            img.src='data:image/png;base64,'+window.localMistMask;
+            await img.decode();
+            const c=make(),ctx=c.getContext('2d'),s=156/Math.max(img.width,img.height);
+            ctx.drawImage(img,80-img.width*s/2,80-img.height*s/2,img.width*s,img.height*s);
+            const data=ctx.getImageData(0,0,160,160).data;
+            let peak=0;
+            for(let i=3;i<data.length;i+=4)peak=Math.max(peak,data[i]);
+            if(peak<8)throw Error('empty');
+            mask=c;maskStatus='自定义 · mist.png';tint='';
+        }catch{maskStatus='贴图不可用，使用内置血雾'}
+        const option=byId('gz-mistSource').options[1];
+        option.disabled=!mask;
+        option.textContent=maskStatus;
+        renderDamage();
+    }
+    function sprite(){
+        const key=p.mistColor+p.mistSource;
+        if(tint===key)return stamp;
+        tint=key;
+        stamp=make();
+        const ctx=stamp.getContext('2d');
+        ctx.drawImage(p.mistSource==='custom' && mask?mask:original,0,0);
+        ctx.globalCompositeOperation='source-in';ctx.fillStyle=p.mistColor;
+        ctx.fillRect(0,0,160,160);
+        return stamp;
+    }
+    function mist(ctx,id,age,x,y,diameter){
+        if(!p.mistOn || p.mistDensity===0 || age<0 || age>=360)return;
+        const t=age/360, density=p.mistDensity/100, d=diameter*p.mistSize/100;
+        const rnd=random(Math.imul(732437,id+41)),fade=(1-t)*(1-t),spread=1-Math.exp(-5*t);
+        const angle=(rnd()-.5)*1.6;
+        ctx.save();ctx.translate(x,y);
+        const texture=sprite();
+        for(let i=0;i<6;i++){
+            const a=rnd()*6.283,r=(.12+rnd()*.29)*(.13+.87*spread),sz=d*(.42+.4*rnd())*(.45+spread);
+            ctx.save();
+            ctx.translate(d*(r*Math.cos(a)+angle*t*.2),d*(r*Math.sin(a)*.75-.19*t));
+            ctx.rotate(a+t*angle);
+            ctx.globalAlpha=Math.min(.84,.80*density*fade);
+            ctx.drawImage(texture,-sz/2,-sz*.42,sz,sz*.84);ctx.restore();
+        }
+        ctx.fillStyle=p.mistColor;
+        for(let i=0;i<Math.round(34*density);i++){
+            const a=rnd()*6.283, v=.28+.64*rnd(), r=(.005+.010*rnd())*d;
+            const xx=d*(.07+spread*v)*Math.cos(a),yy=d*((.07+spread*v)*Math.sin(a)*.68+.54*t*t);
+            ctx.globalAlpha=Math.min(1,density*1.6)*(1-t);
+            ctx.beginPath();ctx.ellipse(xx,yy,r*(2.5-spread),r*.64,a,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();
+    }
+    function beam(ctx,age,x0,y0,x1,y1,h){
+        const t=age/68;
+        if(t>=1 || ![x0,y0,x1,y1].every(Number.isFinite))return;
+        const dist=Math.hypot(x1-x0,y1-y0);
+        if(dist<1)return;
+        const tail=Math.max(0,(t-.15)/.85),tip=Math.min(1,.58+2.7*t);
+        const x=x0+(x1-x0)*tail,y=y0+(y1-y0)*tail;
+        const tx=x0+(x1-x0)*tip,ty=y0+(y1-y0)*tip;
+        ctx.save();
+        ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);
+        const gradient=ctx.createLinearGradient(x,y,tx,ty);
+        gradient.addColorStop(0,'rgba(255,214,129,.2)');
+        gradient.addColorStop(.62,'#ffb14d');gradient.addColorStop(1,'#fffada');
+        ctx.strokeStyle=gradient;
+        const width=Math.max(1,h/580);
+        ctx.lineWidth=width*3.1;ctx.globalAlpha=(1-t)*.24;ctx.stroke();
+        ctx.lineWidth=width;ctx.globalAlpha=(1-t)*.97;ctx.stroke();ctx.restore();
+    }
+    function fit(c){
+        const scale=Math.min(2,window.devicePixelRatio||1,1920/Math.max(1,c.clientWidth));
+        const w=Math.max(1,Math.round(c.clientWidth*scale)),h=Math.max(1,Math.round(c.clientHeight*scale));
+        if(c.width!==w || c.height!==h){c.width=w;c.height=h}
+        return c.getContext('2d');
+    }
+    function mount(){
+        const overlay=document.createElement('canvas');
+        overlay.id='gz-shot-fx';overlay.setAttribute('aria-hidden','true');
+        // A fixed screen-space tip prevents depth changes and camera movement
+        // from pulling the beam away from the reticle. Feather the sides only.
+        const ns='http://www.w3.org/2000/svg';
+        const laser=document.createElementNS(ns,'svg'),cone=document.createElementNS(ns,'g');
+        laser.id='gz-laser';laser.setAttribute('aria-hidden','true');
+        laser.setAttribute('viewBox','0 0 1000 1000');
+        laser.setAttribute('preserveAspectRatio','none');
+        for(let i=1;i<=16;i++){
+            const layer=document.createElementNS(ns,'path'),r=i/16;
+            layer.setAttribute('d',`M${-r*.07} 0H${r*.07}L${r} 1H${-r}Z`);
+            layer.setAttribute('fill',i<7?'#abdfff':'#509fff');
+            layer.setAttribute('fill-opacity',String(.04*(1-r*r)));
+            cone.append(layer);
+        }
+        laser.append(cone);
+        const box=byId('canvas-container');
+        box.append(overlay,laser);
+        let drawn=false,primed=false,sampled=false,previous='';
+        function extinguish(){
+            drawn=false;
+            if(laser.style.display!=='none')laser.style.display='none';
+        }
+        function showBeam(){
+            if(!ready || modal.open || !document.pointerLockElement)return;
+            laser.style.display='block';
+            drawn=true;
+        }
+        extinguish();
+        window.practiceBeam=(mx,my,active,canStart)=>{
+            sampled=true;primed=!!canStart;
+            if(!active && !primed)return;
+            const centered=p.centerShot;
+            const dx=centered?0:(mx-.5)*1000,dy=(my-.5)*1000;
+            const aspect=box.clientWidth/Math.max(1,box.clientHeight);
+            const length=Math.hypot(dx*aspect,dy);
+            if(!length || !aspect)return;
+            const radius=centered && (!p.firstPerson || !p.centerGun)?290:Math.max(19,length*.175);
+            const a=radius*dy/(aspect*length),b=-radius*dx*aspect/length;
+            const transform=`matrix(${a} ${b} ${dx} ${dy} 500 500)`;
+            if(transform!==previous){cone.setAttribute('transform',transform);previous=transform}
+            if(active)showBeam();
+        };
+        // Present the current muzzle immediately, before the next simulation tick.
+        addEventListener('mousedown',e=>{
+            if(primed && e.target===byId('canvas') && p.keys.UseWeapon==='Mouse'+e.button)showBeam();
+        },true);
+        addEventListener('keydown',e=>{if(primed && !e.repeat && p.keys.UseWeapon===e.code)showBeam()},true);
+        addEventListener('mouseup',e=>{if(p.keys.UseWeapon==='Mouse'+e.button)extinguish()},true);
+        addEventListener('keyup',e=>{if(p.keys.UseWeapon===e.code)extinguish()},true);
+        addEventListener('blur',extinguish);
+        document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement)extinguish()});
+        let pending=[],active=false;
+        window.practiceFX=(...shot)=>{
+            if(ready && !modal.open && pending.length<32 && (shot[6] || (p.mistOn && shot[5])))pending.push(shot);
+        };
+        return ()=>{
+            if(!sampled || modal.open)primed=false;
+            sampled=false;
+            if(!drawn || modal.open)extinguish();
+            drawn=false;
+            if(!pending.length && !active)return;
+            const ctx=fit(overlay),w=overlay.width,h=overlay.height;
+            ctx.clearRect(0,0,w,h);
+            active=pending.length>0;
+            if(!modal.open){
+                // Group near-simultaneous pellet hits to keep the target legible.
+                let count=0,lastX=-2,lastY=-2,lastAge=-100;
+                for(const [id,age,x,y,span,blood,trace,mx,my] of pending){
+                    if(blood && count<8 && !(Math.abs(age-lastAge)<10 && Math.hypot(x-lastX,y-lastY)<.06)){
+                        mist(ctx,id,age,w*x,h*y,h*Math.min(.31,span));
+                        lastX=x;lastY=y;lastAge=age;count++;
+                    }
+                    if(trace)beam(ctx,age,mx*w,my*h,x*w,y*h,h);
+                }
+            }
+            pending.length=0;
+        };
+    }
+    return {load,mount,mist,fit,hasMask:()=>!!mask};
+})();
+let drawImpacts=()=>{},mistPage=false,mistFrame=0;
+function previewMist(){
+    const c=byId('gz-mist-preview');
+    const start=performance.now();
+    function draw(now){
+        const ctx=impactPaint.fit(c),w=c.width,h=c.height;
+        ctx.clearRect(0,0,w,h);
+        if(!p.mistOn)return;
+        let elapsed=now-start;
+        if(matchMedia('(prefers-reduced-motion: reduce)').matches)elapsed=65;
+        const phase=elapsed%1050,n=Math.floor(elapsed/1050)*3;
+        for(let i=0;i<3;i++)impactPaint.mist(ctx,n+i,phase-141*i,w*(.5+[0,.017,-.011][i]),h*(.53+[0,-.08,.05][i]),h*.6);
+        if(!matchMedia('(prefers-reduced-motion: reduce)').matches)mistFrame=requestAnimationFrame(draw);
+    }
+    draw(start);
+}
+
+let damageHUD, damageDemo, demoTimer;
+function mountDamageHUD(){
+    const anchor=byId('gz-damage-anchor');
+    damageHUD=damageLayer(anchor);
+    // The engine invokes localFrame after drawing the world. Read the projection
+    // of that very frame, including camera rotation, zoom and target movement.
+    let visible=false;
+    window.practiceAnchor=(x,y)=>{
+        const pad=p.damageSize*(p.damageDensity==='low'?2:4);
+        anchor.style.left='clamp('+pad+'px,'+(x*100)+'%,calc(100% - '+pad+'px))';
+        anchor.style.top='max('+(p.damageSize+1)+'px,calc('+(y*100)+'% - '+p.damageGap+'px))';
+        visible=true;
+    };
+    damageHUD.track=()=>{
+        if(!anchor.childElementCount) return;
+        visible=false;
+        Module._PracticeDamageAnchor();
+        anchor.hidden=!visible;
+    };
+    window.practiceDamage=(amount,head,extend)=>{
+        if(ready && !modal.open && p.damageOn) damageHUD.hit(amount,!!head,!!extend);
+    };
+}
+function stopDamageDemo(){
+    cancelAnimationFrame(mistFrame);
+    clearTimeout(demoTimer);
+    damageDemo?.clear();
+}
+function renderDamage(){
+    stopDamageDemo();
+    if(current!=='damage' || !modal.open) return;
+    byId('gz-mist-panel').hidden=!mistPage;
+    byId('gz-number-panel').hidden=mistPage;
+    for(const b of modal.querySelectorAll('[data-impact]'))b.setAttribute('aria-pressed',String((b.dataset.impact==='mist')===mistPage));
+    if(mistPage){
+        for(const input of byId('gz-mist-panel').querySelectorAll('[data-setting]'))
+            input.disabled=!p.mistOn && input.id!=='gz-mistOn';
+        byId('gz-mist-status').textContent=!p.mistOn?'血雾已关闭':p.mistSource==='custom'&&!impactPaint.hasMask()?'贴图未加载 · 使用内置血雾':'命中预览';
+        previewMist();return;
+    }
+    for(const input of byId('gz-number-panel').querySelectorAll('[data-setting]'))
+        input.disabled=!p.damageOn && input.id!=='gz-damageOn';
+    const sample=byId('gz-damage-sample');
+    const space=byId('gz-damage-status').parentElement.clientHeight-21;
+    const extent=p.damageGap+p.damageSize*(p.damageStyle==='arena'?6.2:4.7);
+    const scale=Math.min(1,Math.max(1,space)/extent);
+    sample.style.bottom=(p.damageGap*scale)+'px';
+    sample.style.transform='scale('+scale+')';
+    byId('gz-damage-status').textContent=p.damageOn?'连射预览':'已关闭';
+    if(!p.damageOn) return;
+    damageDemo ??= damageLayer(byId('gz-damage-sample'));
+    let i=0;
+    function burst(){
+        damageDemo.hit(19,i===4);
+        i=(i+1)%7;
+        demoTimer=setTimeout(burst,i?92:p.damageTime*100+360);
+    }
+    burst();
+}
+
+const defaults = {...damageDefaults,showHitbox:false,mapQuality:0,whiteShade:true,healthOnly:false,firstPerson:false,centerShot:false,centerGun:false,fov:70,gunX:0,gunY:0,gunRoll:0,hideHands:false,frameRate:window.localSettings?.rateAvailable===false?60:120,resolution:'auto',scale:125,fps:false,sensitivity:100,invert:false,music:30,effects:30,
     theme:'#e4e4e4',shape:'original',color:colors[0],size:24,keys:Object.fromEntries(bindings.map(([id,,key])=>[id,key]))};
 function validate(s){
     const prefs=structuredClone(defaults);
-    for(const k of ['fps','invert','firstPerson','whiteShade','hideHands']) if(typeof s[k]==='boolean') prefs[k]=s[k];
-    for(const [k,min,max] of [['mapQuality',0,mapLevels.length-1],['fov',60,110],['gunX',-20,20],['gunY',-15,15],['gunRoll',-90,90],['scale',50,200],['sensitivity',5,300],['music',0,100],['effects',0,100],['size',6,64]])
+    for(const k of ['fps','invert','firstPerson','centerShot','centerGun','healthOnly','whiteShade','hideHands','damageOn','mistOn','showHitbox']) if(typeof s[k]==='boolean') prefs[k]=s[k];
+    for(const [k,min,max] of [['mapQuality',0,mapLevels.length-1],['fov',60,110],['gunX',-20,20],['gunY',-15,15],['gunRoll',-90,90],['scale',50,200],['sensitivity',5,300],['music',0,100],['effects',0,100],['size',6,64],['damageGap',0,96],['damageSize',7,36],['damageTime',4,20],['mistSize',25,250],['mistDensity',0,100]])
         if(Number.isInteger(s[k]) && s[k]>=min && s[k]<=max) prefs[k]=s[k];
+    if(Object.hasOwn(damageStyles,s.damageStyle)) prefs.damageStyle=s.damageStyle;
+    if(Object.hasOwn(damageModes,s.damageDensity)) prefs.damageDensity=s.damageDensity;
+    if(s.mistSource==='custom')prefs.mistSource='custom';
+    for(const k of ['damageColor','headColor','mistColor'])
+        if(typeof s[k]==='string' && /^#[a-f0-9]{6}$/i.test(s[k])) prefs[k]=s[k];
+    // Apply the new preset once to legacy profiles. Keep custom colours,
+    // visibility, lifetime, key bindings and all unrelated settings.
+    if(!Object.hasOwn(s,'damageGap')){
+        for(const k of ['damageDensity','damageStyle','damageSize']) prefs[k]=defaults[k];
+        if(prefs.headColor.toLowerCase()==='#ffb53d') prefs.headColor=defaults.headColor;
+    }
     if(s.frameRate===60) prefs.frameRate=60;
     if(sizes.includes(s.resolution)) prefs.resolution=s.resolution;
     if(Object.hasOwn(styles,s.shape)) prefs.shape=s.shape;
@@ -105,8 +488,27 @@ function syncHUD(){
     if(!ready) return;
     drawReticle(byId('gz-reticle'),false);
     byId('gz-meter').hidden=!p.fps;
-    if(p.fps && !window.localFrame){count=0;last=performance.now()}
-    window.localFrame=p.fps?frame:null;
+    Module._WasmHealthOnly(+p.healthOnly);
+    const health=byId('gz-health');
+    health.hidden=true;
+    let hasHealth=false;
+    window.localHealth=(hp,max)=>{
+        if(!p.healthOnly || max<=0)return;
+        hasHealth=true;
+        const value=Math.max(0,Math.round(hp));
+        if(health.dataset.amount===String(value))return;
+        drawArenaNumber(health,value);
+        health.setAttribute('aria-label','血量 '+value);
+    };
+    if(p.fps){count=0;last=performance.now()}
+    window.localFrame=()=>{
+        const hideHealth=!hasHealth;
+        if(health.hidden!==hideHealth) health.hidden=hideHealth;
+        hasHealth=false;
+        if(p.fps) frame();
+        drawImpacts();
+        damageHUD.track();
+    };
 }
 function applyEngine(rebind){
     if(!ready) return;
@@ -118,10 +520,10 @@ function applyMapQuality(){
     if(ready) Module._WasmMapQuality(p.mapQuality,+p.whiteShade);
 }
 function applyView(){
-    if(ready) Module._WasmLocalView(+p.firstPerson,p.fov,p.gunX,p.gunY,+p.hideHands,p.gunRoll);
+    if(ready) Module._WasmLocalView(+p.firstPerson,p.fov,p.gunX,p.gunY,+p.hideHands,p.gunRoll,p.centerShot?(p.centerGun?2:1):0);
 }
 function chooseView(firstPerson){
-    if(p.firstPerson===firstPerson) return;
+    if(p.firstPerson===firstPerson)return;
     p.firstPerson=firstPerson;
     render();
     save('view');
@@ -132,11 +534,16 @@ window.enterPractice=()=>{
     else if(modal.open && current==='console') practice.show();
     applyMapQuality();
     applyView();
+    applyHitbox();
     applyEngine(true);
     syncHUD();
     updateSize();
 };
+function applyHitbox(){
+    if(ready) Module._WasmShowHitbox(+p.showHitbox);
+}
 function save(type){
+    if(type==='appearance'||type==='all') applyHitbox();
     if(['quality','video','all'].includes(type)) applyMapQuality();
     if(type==='view'||type==='all') applyView();
     if(type==='video'||type==='all'){
@@ -144,7 +551,7 @@ function save(type){
         updateSize();
     }
     if(['keys','mouse','audio','all'].includes(type)) applyEngine(type==='keys'||type==='all');
-    if(['video','aim','all'].includes(type)) syncHUD();
+    if(['video','status','aim','all'].includes(type)) syncHUD();
     updateHints();
     if(current!=='console') byId('gz-saved').textContent='保存中…';
     send('settings:'+JSON.stringify(p));
@@ -192,10 +599,12 @@ function close(){
     releaseBinding();
     modal.classList.remove('gz-adjusting');
     if(current==='console' && !lobby) practice.leave();
+    stopDamageDemo();
     modal.close();
     resumeGame();
 }
 function pauseInputs(wasCaptured=false){
+    damageHUD?.clear();
     recapture=wasCaptured||!!document.pointerLockElement;
     window.clearGameInputs?.();
     if(document.pointerLockElement) send('release');
@@ -209,6 +618,7 @@ window.toggleOptions=(wasCaptured=false)=>{
     pauseInputs(wasCaptured);
     switchSection(current);
     modal.showModal();
+    if(current==='damage') renderDamage();
     if(current==='console' && !lobby) practice.show();
     else byId('gz-done').focus({preventScroll:true});
 };
@@ -332,6 +742,34 @@ function mountAppearance(){
 }
 function createConsole(){
  const get=k=>Module._PracticeGet(k);
+ const modes=['original','nacl','short','long','random','reactive','advanced','stop','hybrid'];
+ const labels=['原版游走','Nacl 压迫','连续短步','连续长步','随机变向','反应变向','进阶跳跃','停顿变向','综合模式'];
+ const spreadStatus=()=>get(25)?'激光无散布，关闭激光后散布将'+(get(24)?'开启。':'保持关闭。'):
+    get(24)?'子弹散布已开启':'子弹散布已关闭';
+ const aimModes=['off','body','head'];
+ const aimStatus=()=>['锁定已关闭','自动锁身','自动锁头'][get(23)];
+ const chooser=byId('gz-mode');
+ modes.forEach((v,i)=>chooser.add(new Option(labels[i],v)));
+ chooser.onchange=()=>submit('bot mode '+chooser.value);
+ const coords=document.createElement('div');
+ coords.id='gz-coords';
+ coords.hidden=true;
+ byId('canvas-container').append(coords);
+ let timer=0;
+ function position(){
+    return ['X','Y','Z'].map((axis,i)=>axis+' '+get(13+i).toFixed(1)).join('  ');
+ }
+ function drawPosition(){
+    if(!available()){coords.hidden=true;return}
+    const text=position();
+    if(coords.textContent!==text)coords.textContent=text;
+    coords.hidden=false;
+ }
+ function showPosition(on){
+    clearInterval(timer);timer=0;coords.hidden=!on;
+    if(on){drawPosition();timer=setInterval(drawPosition,50)}
+ }
+ byId('gz-coord-switch').onclick=()=>submit('coords '+(timer?'off':'on'));
  const fmt=k=>Number(get(k).toFixed(3))+'×';
  const history=[];
  const input=byId('gz-command'),output=byId('gz-log'),stats=byId('gz-stats');
@@ -341,8 +779,15 @@ function createConsole(){
  }
  function update(){
     let info='玩家   '+fmt(1)+' 大小   /   '+fmt(2)+' 地速      ·      弹药 '+(get(3)?'无限':'有限');
+    if(get(25))info+='   /   蓝色激光';
+    else if(!get(24))info+='   /   无散布';
     if(get(4)>=0) info+='\nBot    '+(get(4)?(get(8)?'佐助':'默认模型')+'   /   '+fmt(5)+' 大小   /   '+(get(6)?fmt(6)+' 地速':'已暂停'):'已关闭')+'      ·      命中 '+get(7);
+    info=info.replace('弹药 ', '坐标 '+(timer?'开':'关')+'   /   弹药 ');
+    if(get(23)>0)info+='   /   '+aimStatus();
     stats.textContent=info;
+    byId('gz-coord-switch').textContent=timer?'隐藏坐标':'显示坐标';
+    chooser.hidden=get(4)<0;
+    chooser.value=modes[get(9)]||'original';
     const bot=get(4);
     byId('gz-ammo').textContent=get(3)?'关闭无限子弹':'开启无限子弹';
     byId('gz-bot').textContent=bot?'隐藏 Bot':'显示 Bot';
@@ -360,34 +805,91 @@ function createConsole(){
  }
  function help(){
     log('size 1.2    玩家大小 0.5–2      speed 1.5    玩家地速 0.25–3');
-    log('ammo on / off    无限子弹      reset    恢复默认设置');
+    log('lighting gun   按住攻击持续发射蓝色激光     lighting gun off   关闭');
+    log('spread off   关闭子弹散布     spread on   恢复散布     spread   查询');
+    log('ammo on / off   无限子弹     reset   重置     status   状态');
+    log('coords on / off   显示或隐藏玩家坐标     coords   查看当前位置');
     if(get(4)>=0){
+        log('aim body   自动锁身     aim head   自动锁头     aim off   关闭     aim   查看状态');
         log('bot size 0.8    大小 0.5–2      bot speed 0    地速 0–3，0 暂停');
-        log('bot here    召回      bot off    隐藏      bot on    显示');
+        log('bot here   召回     bot off / on   隐藏或显示');
+        log('bot mode nacl   压迫走位     bot mode original   原版游走');
+        log('bot mode hybrid   综合轮换     short / long / random / reactive / advanced / stop');
+        log('bot reaction 180   延迟 80–600 ms     bot distance 12   距离 6–14 m');
+        log('bot randomness 85   随机度 0–100     bot mode   当前步法');
     }
  }
  function set(k,v){
     const r=Module._PracticeSet(k,v);
     if(r===-1)throw Error('仅 Thunderstruck 提供 Bot。');
     if(r===-2)throw Error('附近没有空位，请到开阔处再用 bot here。');
+    if(r===-3)throw Error('Bot 已隐藏，请先输入 bot on。');
     if(r!==1)throw Error('请等待地图加载完成。');
+ }
+ function modeStatus(){
+    return labels[get(9)]+(get(9)===8?' · '+labels[get(22)]:'')+' ('+modes[get(9)]+')   反应 '+get(10)+' ms   距离 '+Number(get(11).toFixed(2))+' m   随机度 '+Number(get(12).toFixed(2));
  }
  function run(raw){
     const cmd=raw.trim().toLowerCase().replace(/^\//,'').replace(/\s+/g,' ');
     if(cmd==='clear'){ output.replaceChildren();return }
     if(cmd==='help'){help();return}
-    if(cmd==='status'){update();log(stats.textContent);return}
+    if(cmd==='status'){
+        update();log(stats.textContent);log(spreadStatus());
+        if(get(4)>=0)log(modeStatus()+'   /   '+aimStatus());
+        if(timer)log(position());
+        return;
+    }
     if(cmd==='reset'){
-        set(1,1);set(2,1);set(3,0);
-        if(get(4)>=0){set(5,1);set(6,1);set(4,1)}
-        log('已恢复默认大小、地速和有限弹药。');return;
+        set(1,1);set(2,1);set(3,0);set(25,0);set(24,1);
+        showPosition(false);lastPace=1;
+        if(get(4)>=0){set(23,0);set(5,1);set(6,1);set(9,0);set(10,180);set(11,12);set(12,85);set(4,1)}
+        log('练习参数已重置，已关闭激光、恢复散布并隐藏坐标。'+(get(4)>=0?'已恢复原版游走并关闭锁定。':''));return;
     }
     const parts=cmd.split(' ');
     const bot=parts[0]==='bot';
     if(bot)parts.shift();
     const [key,arg]=parts;
+    if(!bot && key==='lighting'){
+        if(arg!=='gun' || parts.length>3 || (parts.length===3 && !['on','off'].includes(parts[2])))
+            throw Error('请输入 lighting gun 或 lighting gun off。');
+        set(25,+(parts[2]!=='off'));
+        log(get(25)?'蓝色激光已开启。按住攻击持续发射，松开即停。':'蓝色激光已关闭。'+spreadStatus());
+        return;
+    }
+    if(!bot && key==='spread'){
+        if(parts.length===1){log(spreadStatus());return}
+        if(parts.length!==2 || !['on','off','1','0'].includes(arg))throw Error('请输入 spread off 或 spread on。');
+        set(24,+(arg==='on'||arg==='1'));log(spreadStatus());return;
+    }
+    if(!bot && (key==='aim' || key==='lock')){
+        if(get(4)<0)throw Error('仅 Thunderstruck 提供 Bot。');
+        if(parts.length===1){log(aimStatus());return}
+        const mode=aimModes.indexOf(arg);
+        if(parts.length!==2 || mode<0)throw Error('请输入 aim body、aim head 或 aim off。');
+        set(23,mode);log(aimStatus());return;
+    }
+    if(!bot && ['coords','coord','pos','showpos'].includes(key)){
+        if(parts.length===1){log(position());return}
+        if(parts.length!==2 || !['on','off','1','0','toggle'].includes(arg))throw Error('请输入 coords on 或 coords off。');
+        showPosition(arg==='toggle'?!timer:arg==='on'||arg==='1');
+        log(timer?'玩家坐标已显示   '+position():'玩家坐标已隐藏。');return;
+    }
+    if(bot && get(4)<0)throw Error('仅 Thunderstruck 提供 Bot。');
+    if(bot && key==='mode'){
+        if(parts.length===1){log(modeStatus());return}
+        const mode=modes.indexOf(['all','mix','mixed','综合'].includes(arg)?'hybrid':arg);
+        if(parts.length!==2 || mode<0)throw Error('可选模式   '+modes.join(' / '));
+        set(9,mode);log(modeStatus()+(get(4)?get(6)?'':'   已暂停':'   已隐藏'));return;
+    }
+    if(bot && ['reaction','distance','randomness'].includes(key)){
+        const [id,min,max]={reaction:[10,80,600],distance:[11,6,14],randomness:[12,0,100]}[key];
+        const value=Number(arg);
+        if(parts.length!==2 || !/^(?:\d+\.?\d*|\.\d+)$/.test(arg) || value<min || value>max || (id===10 && !Number.isInteger(value)))
+            throw Error('bot '+key+' 需要 '+min+' 到 '+max+' 之间的'+(id===10?'整数。':'数字。'));
+        set(id,value);log(modeStatus()+(get(9)===0?'   原版游走不使用这些参数。':''));return;
+    }
     if(bot && ['on','off','here'].includes(key) && parts.length===1){
-        set(4,+(key!=='off'));log(key==='off'?'Bot 已隐藏。':'Bot 已召回。');return;
+        set(4,+(key!=='off'));log(key==='off'?'Bot 已隐藏，锁定已关闭。':'Bot 已召回。');return;
     }
     if(!bot && ['ammo','infinite'].includes(key)){
         if(parts.length!==2 || !['on','off','1','0'].includes(arg))throw Error('请输入 ammo on 或 ammo off。');
@@ -407,6 +909,7 @@ function createConsole(){
     window.textInputActive=true;
     const ok=available();
     for(const el of modal.querySelectorAll('[data-page=console] button,#gz-command,#gz-reset'))el.disabled=!ok;
+    chooser.disabled=!ok;
     if(!ok){stats.textContent='等待地图加载完成…';return}
     if(!initialized){help();initialized=true}
     update();
@@ -463,13 +966,15 @@ function mount(){
       ${lobby?`
       <div class="gz-start-console">
           <b id="gz-map-title"></b>
-          <p>进入地图后即可调整人物大小、地速和弹药。<br>在 Thunderstruck 还可以控制练习 Bot。</p>
+          <p>进图后可调整大小、地速、弹药并显示坐标。<br>在 Thunderstruck 还可以切换 Bot 步法。</p>
           <button id="gz-start-console">进入地图并打开控制台</button>
       </div>`:`
       <div id="gz-stats"></div>
       <div class="gz-tools">
         <button id="gz-ammo">开启无限子弹</button><button id="gz-here">召回 Bot</button>
         <button id="gz-pause">暂停 Bot</button><button id="gz-bot">隐藏 Bot</button>
+        <select id="gz-mode" aria-label="Bot 移动模式" hidden></select>
+        <button id="gz-coord-switch">显示坐标</button>
         <button id="gz-help">指令帮助</button>
       </div>
       <div role="log" id="gz-log" aria-label="指令记录"></div>
@@ -479,6 +984,7 @@ function mount(){
       </div>`}
     </div>
     <div data-page="appearance">
+        <label class="gz-row gz-hitbox"><span>显示受击模型<small>半透明胶囊体标出命中范围，隐藏后判定不变</small></span><input type="checkbox" class="gz-switch" id="gz-showHitbox" data-setting="showHitbox"></label>
         <div class="gz-wall">
             <img id="gz-photo" alt="大厅背景预览">
             <div>
@@ -506,6 +1012,11 @@ function mount(){
             <span id="gz-map-note" aria-live="polite"></span>
             <label id="gz-shade-row" hidden>白模明暗<input type="checkbox" class="gz-switch" id="gz-whiteShade" data-setting="whiteShade"></label>
         </div>
+        <div class="gz-row"><span>角色状态显示</span>
+            <div class="gz-rates gz-status" role="group" aria-label="角色状态显示">
+                <button data-status="full">左上角完整显示</button><button data-status="hp">底部仅显示血量</button>
+            </div>
+        </div>
         ${select('resolution','分辨率',dimensions)}
         ${slider('scale','渲染比例',50,200,5)}
         <div class="gz-row"><span>目标帧率</span>
@@ -521,7 +1032,12 @@ function mount(){
             <button data-view="third">${glyph('M8 3H3V8M16 3H21V8M8 21H3V16M16 21H21V16M15 10A3 3 0 1 1 9 10A3 3 0 1 1 15 10M6 19C6 13 18 13 18 19')}第三人称</button>
             <button data-view="first">${glyph('M4 12A8 8 0 1 0 20 12A8 8 0 1 0 4 12M12 1V7M12 17V23M1 12H7M17 12H23M12 12h.01')}第一人称</button>
         </div>
+        ${toggle('centerShot','居中射击')}
         ${slider('fov','视野角度 (FOV)',60,110)}
+        <div id="gz-center-options" hidden>
+            ${toggle('centerGun','显示居中枪械')}
+            <div class="gz-center-note">枪口与准星在同一条中线上。关闭枪械显示时，光束从画面底部中央射出。</div>
+        </div>
         <div class="gz-grip">
             <div class="gz-grip-head">
                 <b>第一人称持枪位置</b>
@@ -547,6 +1063,50 @@ function mount(){
       <div id="gz-note">点按键后按下新键或鼠标键。重复绑定会交换按键，Esc 取消。</div>
       <div class="gz-bindings">${bindings.map(([id,name])=>'<div><span>'+name+'</span><button data-bind="'+id+'" aria-label="'+name+'"></button></div>').join('')}</div>
     </div>
+    <div data-page="damage" hidden>
+        <div class="gz-impact-tabs" role="group" aria-label="伤害效果">
+            <button data-impact="numbers" aria-pressed="true">伤害数字</button>
+            <button data-impact="mist" aria-pressed="false">命中血雾</button>
+        </div>
+        <div id="gz-number-panel">
+        <div class="gz-damage-demo" aria-hidden="true">
+            <small id="gz-damage-status"></small>
+            <div class="gz-damage-runner">
+                <div id="gz-damage-sample"></div>
+                <svg width="26" height="22" viewBox="0 0 26 22" fill="currentColor">
+                    <path d="M9 2L11 0H15L17 2V8L15 10H11L9 8ZM1 22V16L4 13L9 11L13 14L17 11L22 13L25 16V22Z"/>
+                </svg>
+            </div>
+        </div>
+        <div class="gz-damage-config">
+            ${toggle('damageOn','显示伤害数字')}
+            <label>普通命中<input type="color" id="gz-damageColor" data-setting="damageColor"></label>
+            <label>爆头命中<input type="color" id="gz-headColor" data-setting="headColor"></label>
+        </div>
+        ${select('damageStyle','显示样式',damageStyles)}
+        ${select('damageDensity','密集程度',Object.fromEntries(Object.entries(damageModes).map(([k,v])=>[k,v.label])))}
+        ${slider('damageGap','距目标头顶',0,96)}
+        ${slider('damageSize','数字大小',7,36)}
+        ${slider('damageTime','显示时长',4,20)}
+        </div>
+        <div id="gz-mist-panel" hidden>
+            <div id="gz-mist-demo" aria-hidden="true">
+                <small id="gz-mist-status"></small>
+                <svg viewBox="0 0 84 100" fill="none">
+                   <path d="M32 29V19L35 11L43 8L51 11L54 19V29L49 35V39L67 45L73 54L78 78L68 80L60 60L59 92H25L24 60L16 80L6 78L11 54L17 45L36 39V35Z" fill="currentColor" fill-opacity=".72"/>
+                   <path d="M42 0V100M0 54H84" stroke="#fff" stroke-dasharray="2 4" opacity=".32"/>
+                   <circle cx="42" cy="54" r="36" stroke="#fff" opacity=".26"/>
+                </svg>
+                <canvas id="gz-mist-preview"></canvas>
+            </div>
+            <div class="gz-damage-config">${toggle('mistOn','显示命中血雾')}<label class="gz-row"><span>血雾颜色</span><input type="color" id="gz-mistColor" data-setting="mistColor"></label></div>
+            ${slider('mistSize','血雾大小',25,250,5)}
+            ${slider('mistDensity','血雾浓度',0,100)}
+            ${select('mistSource','雾形贴图',{builtin:'内置 · 扩散',custom:'自定义 · 未加载'})}
+            <p class="gz-mist-note">将透明 PNG 放入 <code>Effects/BloodMist/mist.png</code>，重进地图后选择。<br>最大 2048 × 2048、2 MB。贴图控制雾形，颜色由上方设置。</p>
+        </div>
+
+    </div>
     <div data-page="aim">
         <div id="gz-demo"></div>
         ${select('shape','准星样式',styles)}
@@ -571,9 +1131,17 @@ function mount(){
         };
     }else{
         practice=createConsole();
+        byId('canvas-container').insertAdjacentHTML('beforeend','<div id="gz-damage-layer" aria-hidden="true"><div id="gz-damage-anchor" hidden></div></div>');
+        mountDamageHUD();
+        drawImpacts=impactPaint.mount();
         byId('gz-lobby').onclick=()=>send('lobby');
-        byId('canvas-container').insertAdjacentHTML('beforeend','<div id="gz-reticle"></div><div id="gz-meter" hidden></div>');
+        byId('canvas-container').insertAdjacentHTML('beforeend','<div id="gz-reticle"></div><div id="gz-meter" hidden></div><div id="gz-health" role="img" hidden></div>');
     }
+    byId('gz-mistSource').options[1].disabled=true;
+    impactPaint.load();
+    for(const b of modal.querySelectorAll('[data-impact]'))b.onclick=()=>{
+        mistPage=b.dataset.impact==='mist';renderDamage();
+    };
     byId('gz-close').onclick=byId('gz-done').onclick=close;
     modal.oncancel=e=>{e.preventDefault();window.toggleOptions()};
     for(const el of modal.querySelectorAll('[data-tab]')) el.onclick=()=>switchSection(el.dataset.tab);
@@ -585,6 +1153,10 @@ function mount(){
             render();save(key==='whiteShade'?'quality':current);
         });
     }
+    for(const button of modal.querySelectorAll('[data-status]')) button.onclick=()=>{
+        p.healthOnly=button.dataset.status==='hp';
+        render();save('status');
+    };
     for(const button of modal.querySelectorAll('[data-map-level]')) button.onclick=()=>{
         p.mapQuality=Number(button.dataset.mapLevel);
         render();save('quality');
@@ -634,11 +1206,12 @@ function mount(){
         if(current==='console'){practice?.submit('reset');return}
         releaseBinding();
         if(current==='appearance' && window.customWallpaper) requestPhoto('reset');
-        if(current==='video'){p.frameRate=defaults.frameRate;p.mapQuality=defaults.mapQuality}
+        if(current==='video'){p.frameRate=defaults.frameRate;p.mapQuality=defaults.mapQuality;p.healthOnly=defaults.healthOnly}
         if(current==='view') p.firstPerson=defaults.firstPerson;
         if(current==='keys') p.keys={...defaults.keys};
         for(const el of modal.querySelectorAll('[data-page="'+current+'"] [data-setting]')){
             const key=el.dataset.setting;
+            if(current==='damage' && !!el.closest('#gz-mist-panel')!==mistPage)continue;
             if(key==='fullscreen'){if(window.localFullScreen) send('fullscreen:off')}
             else p[key]=defaults[key];
         }
@@ -667,12 +1240,20 @@ function render(){
     applyTheme();
     for(const button of modal.querySelectorAll('[data-map-level]'))
         button.setAttribute('aria-pressed',String(Number(button.dataset.mapLevel)===p.mapQuality));
+    for(const button of modal.querySelectorAll('[data-status]'))
+        button.setAttribute('aria-pressed',String((button.dataset.status==='hp')===p.healthOnly));
     byId('gz-shade-row').hidden=p.mapQuality!==4;
     byId('gz-map-note').textContent=mapNotes[p.mapQuality];
+    const centered=p.firstPerson && p.centerShot;
+    const view=p.firstPerson?'first':'third';
     for(const button of modal.querySelectorAll('[data-view]'))
-        button.setAttribute('aria-pressed',String((button.dataset.view==='first')===p.firstPerson));
+        button.setAttribute('aria-pressed',String(button.dataset.view===view));
+    byId('gz-center-options').hidden=!centered;
+    modal.querySelector('.gz-grip').hidden=centered && !p.centerGun;
+    for(const k of ['gunX','gunRoll'])byId('gz-'+k).closest('label').hidden=centered;
+    byId('gz-grip-reset').hidden=centered;
     byId('gz-view-key').textContent=Object.values(p.keys).includes('KeyV')?'请先在按键页解除 V 的绑定':'V';
-    byId('gz-view-note').textContent=!p.firstPerson?'持枪设置仅在第一人称下生效。':
+    byId('gz-view-note').textContent=p.centerShot?'切换视角时保留居中射击。':!p.firstPerson?'持枪设置仅在第一人称下生效。':
         lobby?'调整位置和角度时，枪口始终朝向准星。':'拖动预览，枪口始终朝向准星。';
     byId('gz-grip-reset').disabled=p.gunX===0 && p.gunY===0 && p.gunRoll===0;
     for(const button of modal.querySelectorAll('[data-rate]'))
@@ -683,6 +1264,12 @@ function render(){
         else el.value=p[key];
         if(el.type==='range'){
             el.style.setProperty('--pos',(el.value-el.min)/(el.max-el.min)*100+'%');
+            if(['damageSize','damageGap','damageTime'].includes(key)){
+                const text=key!=='damageTime'?p[key]+' px':(p[key]/10).toFixed(1)+' 秒';
+                byId('gz-value-'+key).textContent=text;
+                el.setAttribute('aria-valuetext',text);
+                continue;
+            }
             if(key==='gunRoll'){
                 const text=p[key]===0?'0°':(p[key]<0?'左倾 ':'右倾 ')+Math.abs(p[key])+'°';
                 byId('gz-value-'+key).textContent=text;
@@ -705,6 +1292,7 @@ function render(){
         el.disabled=fixed;
         if(el.dataset.color) el.setAttribute('aria-pressed',String(p.color===el.dataset.color));
     }
+    renderDamage();
     drawReticle(byId('gz-demo'),true);
     updateSize();
 }

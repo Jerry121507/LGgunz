@@ -1,5 +1,6 @@
 """Loopback-only desktop adapter. The game and UI come from the shared build."""
 import contextlib
+import base64
 import hashlib
 import http.server
 import json
@@ -51,6 +52,16 @@ def scan_dir(folder):
     if not folder.is_dir() or folder.resolve()!=folder:
         return []
     return sorted((f for f in folder.iterdir() if not f.name.startswith('.') and not f.is_symlink()),key=lambda f:f.name.lower())
+
+def mist_mask():
+    try:
+        data=bounded(ROOT,ROOT/'Effects/BloodMist/mist.png',2*M)
+        if len(data)>=33 and data.startswith(b'\x89PNG\r\n\x1a\n\0\0\0\rIHDR') and all(
+                0<int.from_bytes(data[i:i+4],'big')<=2048 for i in (16,20)):
+            return base64.b64encode(data).decode('ascii')
+    except (ValueError,OSError):
+        pass
+    return ''
 
 def find_build():
     manifest=json.loads((BUILD/'hash_manifest.json').read_text('utf8'))
@@ -220,6 +231,7 @@ class Game:
         if path=='/session.js':
             opts=dict(self.pref.get('settings',{}),wallpaper=PHOTO.is_file(),rateAvailable=True)
             s='window.localSettings='+json.dumps(opts)+';window.gunzSession='+json.dumps(TOKEN)+';'
+            s+='window.localMistMask='+json.dumps(mist_mask())+';'
             return s.encode(),MIME['.js']
         file=self.static[path]
         data=file.read_bytes()
@@ -230,6 +242,10 @@ class Game:
                         '<link rel="stylesheet" href="/settings.css"><script src="/settings.js"></script></head>',1)
             data=s.encode()
         return data,MIME[file.suffix.lower()]
+
+class GameServer(http.server.ThreadingHTTPServer):
+    # The browser requests the engine, settings and styles concurrently on map load.
+    request_queue_size=32
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def send(self,data,mime='text/plain; charset=utf-8',status=200):
@@ -306,7 +322,7 @@ def launch(url):
 def main():
     global LAST
     game=Game()
-    with http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler) as server:
+    with GameServer(('127.0.0.1',0),Handler) as server:
         server.host='127.0.0.1:'+str(server.server_port)
         server.game=game
         url='http://'+server.host+'/Lobby.html'
