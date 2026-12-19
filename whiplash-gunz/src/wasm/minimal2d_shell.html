@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal 2D Test - D3D9→WebGL Wrapper Validation</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            color: #fff;
+            font-family: 'Consolas', 'Monaco', monospace;
+        }
+        #status {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #2a2a2a;
+            border-left: 4px solid #4a9eff;
+        }
+        #controls {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #2a2a2a;
+        }
+        button {
+            background: #4a9eff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            margin-right: 10px;
+            cursor: pointer;
+            font-family: inherit;
+            font-size: 14px;
+        }
+        button:hover {
+            background: #3a8eef;
+        }
+        button:disabled {
+            background: #555;
+            cursor: not-allowed;
+        }
+        #canvas-container {
+            text-align: center;
+            margin: 20px 0;
+        }
+        canvas {
+            border: 2px solid #4a9eff;
+            background: #000;
+        }
+        #output {
+            background: #000;
+            padding: 10px;
+            border: 1px solid #333;
+            max-height: 400px;
+            overflow-y: scroll;
+            font-size: 12px;
+        }
+        .info {
+            color: #4a9eff;
+        }
+        .success {
+            color: #4ade80;
+        }
+        .error {
+            color: #f87171;
+        }
+        .phase {
+            color: #fbbf24;
+        }
+        h1 {
+            color: #4a9eff;
+            font-size: 24px;
+        }
+        h2 {
+            color: #94a3b8;
+            font-size: 18px;
+            margin-top: 20px;
+        }
+        .phase-info {
+            background: #2a2a2a;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #fbbf24;
+        }
+    </style>
+</head>
+<body>
+    <h1>🔬 Minimal 2D Test - Phase 1, 2, 3</h1>
+    
+    <div id="status">
+        <strong>Status:</strong> <span id="status-text">Initializing...</span>
+    </div>
+
+    <div id="controls">
+        <strong>Test Phase:</strong>
+        <button onclick="location.href='?phase=1'">Phase 1: Colored Triangle</button>
+        <button onclick="location.href='?phase=2'">Phase 2: Textured Quad</button>
+        <button onclick="location.href='?phase=3'">Phase 3: MRS Texture</button>
+        <button onclick="location.href='?phase=4'">Phase 4: 2D+3D Hybrid</button>
+        <span id="current-phase" style="margin-left: 20px; color: #fbbf24;"></span>
+    </div>
+    
+    <div id="canvas-container">
+        <canvas id="canvas" width="800" height="600"></canvas>
+    </div>
+    
+    <div class="phase-info">
+        <h2>Phase 1: Colored Triangle (Vertex Pipeline)</h2>
+        <ul>
+            <li class="info">Tests: D3DFVF_XYZRHW + D3DFVF_DIFFUSE</li>
+            <li class="info">Expected: RGB gradient triangle (red/green/blue)</li>
+            <li class="success">✅ If visible → Vertex attributes working</li>
+        </ul>
+    </div>
+
+    <div class="phase-info">
+        <h2>Phase 2: Textured Quad (Texture Pipeline)</h2>
+        <ul>
+            <li class="info">Tests: CreateTexture, LockRect/UnlockRect, D3DFVF_TEX1, texture sampling</li>
+            <li class="info">Expected: 4x4 magenta/cyan checkerboard pattern</li>
+            <li class="success">✅ If checkerboard visible → Texture upload/sampling working</li>
+            <li class="error">❌ If solid color → Texture pipeline issue</li>
+        </ul>
+    </div>
+
+    <div class="phase-info">
+        <h2>Phase 3: MRS Texture (Real Asset Loading)</h2>
+        <ul>
+            <li class="info">Tests: MZFileSystem, MZFile, stb_image, TGA/PNG decoding</li>
+            <li class="info">Expected: Real UI texture from Interface/default.mrs</li>
+            <li class="success">✅ If texture visible → Full asset pipeline working</li>
+            <li class="error">❌ If not visible → Check MRS loading or image decoding</li>
+        </ul>
+    </div>
+    
+    <h2>Console Output:</h2>
+    <div id="output"></div>
+    
+    <script type="text/javascript">
+        // Get phase from URL parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        const phase = urlParams.get('phase') || '3';  // Default to Phase 3
+        
+        document.getElementById('current-phase').textContent = `Current: Phase ${phase}`;
+        
+        var Module = {
+            canvas: (function() {
+                return document.getElementById('canvas');
+            })(),
+            arguments: [phase],  // Pass phase as command-line argument
+            setStatus: function(text) {
+                document.getElementById('status-text').innerText = text;
+            },
+            print: function(text) {
+                var output = document.getElementById('output');
+                var div = document.createElement('div');
+                div.textContent = text;
+                
+                // Color-code log messages
+                if (text.includes('ERROR')) {
+                    div.className = 'error';
+                } else if (text.includes('✅') || text.includes('success')) {
+                    div.className = 'success';
+                } else if (text.includes('Phase')) {
+                    div.className = 'phase';
+                } else if (text.includes('[Minimal2DTest]') || text.includes('[Phase')) {
+                    div.className = 'info';
+                }
+                
+                output.appendChild(div);
+                output.scrollTop = output.scrollHeight;
+            },
+            printErr: function(text) {
+                var output = document.getElementById('output');
+                var div = document.createElement('div');
+                div.textContent = '[ERR] ' + text;
+                div.className = 'error';
+                output.appendChild(div);
+                output.scrollTop = output.scrollHeight;
+            },
+            onRuntimeInitialized: function() {
+                Module.setStatus('Runtime initialized - rendering Phase ' + phase + '...');
+                Module.print('[INFO] WASM module loaded successfully');
+            }
+        };
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>

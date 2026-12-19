@@ -1,0 +1,90 @@
+; Example configuration for the native WebSocket MatchServer (src/matchserver-ws).
+; Copy this file to "server.ini" in the directory you run the MatchServer binary
+; from (SERVER_CONFIG_FILENAME is "./server.ini", resolved relative to the
+; process working directory) and fill in your own values.
+;
+; Never commit a real server.ini — it can hold operational secrets
+; (ADMIN_API/DiscordBounty SecretToken, SECURITY registration_secret).
+
+[SERVER]
+MAXUSER=500
+SERVERID=1
+SERVERNAME="International"
+; Space separated address prefixes that bypass the MAXUSER limit.
+FREELOGINIP="127.0.0.1"
+; Address of the native (TCP) keeper/agent tools. WebSocket connections are
+; never treated as keeper or agent, whatever their address.
+KEEPERIP="127.0.0.1"
+; The WebSocket listener (port 6032) accepts connections on all interfaces by
+; default. When it sits behind a reverse proxy or load balancer, listen on
+; loopback only and tell the server which proxies to trust so that it sees the
+; real client address (see "Running behind a reverse proxy" in the README):
+;WSBIND="127.0.0.1"
+;TRUSTEDPROXY="127.0.0.1"
+;FORWARDEDHEADER="X-Forwarded-For"
+MODE="test"
+COUNTRY="international"
+LANGUAGE="international"
+
+[LOCALE]
+DBAgentPort=5100
+DBAgentIP=127.0.0.1
+
+[FILTER]
+USE="0"
+ACCEPT_INVALID_IP="1"
+
+[ENVIRONMENT]
+USE_EVENT="0"
+USE_FILECRC="0"
+
+[QUEST]
+; Temporary event setting. Set to 1 to allow every character level to enter
+; every quest scenario for which the required sacrifice items are provided.
+; Set back to 0 to restore normal quest level requirements.
+IgnoreLevelRequirements=0
+
+[OAUTH]
+google_enabled=1
+google_client_id=YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com
+session_expiry_sec=86400
+
+[SECURITY]
+; REGISTRATION_SECRET env var takes priority over this value if set.
+registration_secret=
+
+; Resource limits, read at startup. 0 (or unset) disables a limit.
+; Largest WebSocket message in bytes, enforced while the message is received.
+;WSMaxMessageBytes=0
+; Connections that are open but have not logged in yet: how many may exist at
+; once, and how many seconds each may stay open.
+;MaxUnauthenticatedConnections=0
+;UnauthenticatedTimeoutSeconds=0
+; Failed ID/password logins per client address: that many failures within the
+; window (seconds) block the address for the block time (seconds). All three must
+; be greater than 0 for the limit to be active.
+;MaxFailedPasswordLoginsPerIP=0
+;LoginFailureWindowSeconds=
+;LoginFailureBlockSeconds=
+
+[ADMIN_API]
+; Port the Admin HTTP server listens on. Serves both /api/admin/* and
+; /api/bounty/claim below.
+AdminHttpPort=6034
+; Leaving this empty disables authentication for the Admin HTTP API, so the
+; server then listens on 127.0.0.1 only. Set a token to accept remote
+; requests — see SECURITY.md before exposing it.
+SecretToken=
+
+[DiscordBounty]
+DailyBountyBP=500
+CodeExpirySeconds=1800
+; Each UTC day is rolled once: a plain BP bounty, or an XP boost ticket day on
+; which every claimed code grants an XP boost instead of BP.
+; Chance (0-100) that a day is a boost day. 0 disables boost tickets.
+BoostChancePercent=30
+; Boost strength in percent : relative weight. 30:60,50:35,100:5 = +30% 60%,
+; +50% 35%, +100% 5% of boost days. Total XP bonus is capped at +200%.
+BoostTiers=30:60,50:35,100:5
+; Real-time length of a claimed boost, counted from the claim.
+BoostDurationMinutes=180

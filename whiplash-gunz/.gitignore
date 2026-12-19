@@ -1,0 +1,21 @@
+.vs
+.idea
+/Release - Shortcut.lnk
+/z linux bin Shortcut.lnk
+/z win32 bin Shortcut.lnk
+/src/out/build/x64-Debug/.cmake/api/v1/query/client-MicrosoftVS/query.json
+/src/out/build/x64-Debug/.cmake/api/v1/reply
+/src/out/build/x64-Debug/CMakeFiles
+/src/out/build/x64-Debug
+/MatchServer.exe - Shortcut.lnk
+/Gunz.exe - Shortcut.lnk
+
+build
+build-*/
+tests/ui/.asset-cache/
+tests/ui/artifacts/
+tests/ui/.env.local
+tests/ui/node_modules/
+experiments/
+.DS_Store
+/server.ini

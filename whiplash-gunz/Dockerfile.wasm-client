@@ -1,0 +1,12 @@
+FROM emscripten/emsdk:6.0.0
+
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends ccache && \
+    rm -rf /var/lib/apt/lists/*
+
+ENV CCACHE_DIR=/ccache \
+    CCACHE_COMPILERCHECK=content \
+    CCACHE_SLOPPINESS=file_stat_matches,include_file_mtime,time_macros \
+    CCACHE_BASEDIR=/src
+
+WORKDIR /src

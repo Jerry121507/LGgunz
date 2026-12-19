@@ -1,0 +1,16 @@
+.DS_Store
+.vscode/
+*.app/
+*.app.bak/
+备份/
+*.log
+.env
+.env.*
+*.pem
+*.p12
+*.key
+/Maps/*
+/Model/*
+/Interface/*
+/Sound/BGM/*
+!**/.gitkeep

@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RealSpace2 Map Viewer</title>
+    <style>
+        body {
+            margin: 0;
+            background-color: #222;
+            color: #eee;
+            font-family: sans-serif;
+            overflow: hidden;
+        }
+
+        #canvas-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        canvas.emscripten {
+            border: 0px none;
+            background-color: black;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #overlay {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            pointer-events: none;
+        }
+
+        .panel {
+            background: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            pointer-events: auto;
+        }
+
+        #status {
+            margin-bottom: 10px;
+        }
+
+        #controls {
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="canvas-container">
+        <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+        <div id="overlay">
+            <div class="panel">
+                <div id="status">Status: Initializing...</div>
+                <div>
+                    <label for="mapUpload">Upload Map (select one or more .mrs): </label>
+                    <input type="file" id="mapUpload" accept=".mrs,.rs,.xml" multiple />
+                </div>
+                <div id="selectionArea" style="display:none; margin-top: 10px;">
+                    <label for="mapSelector">Select Map to Load: </label>
+                    <select id="mapSelector"></select>
+                    <button id="loadButton">Load</button>
+                </div>
+                <div id="controls">
+                    <p>Controls:</p>
+                    <ul>
+                        <li>WASD: Move</li>
+                        <li>Space/C: Up/Down</li>
+                        <li>Mouse Drag: Look</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        var Module = {
+            preRun: [],
+            postRun: [],
+            print: (function () {
+                return function (text) {
+                    if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
+                    console.log(text);
+                };
+            })(),
+            printErr: function (text) {
+                if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
+                console.error(text);
+            },
+            canvas: (function () {
+                var canvas = document.getElementById('canvas');
+                canvas.addEventListener("webglcontextlost", function (e) { alert('WebGL context lost. You will need to reload the page.'); e.preventDefault(); }, false);
+                return canvas;
+            })(),
+            setStatus: function (text) {
+                if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
+                if (text === Module.setStatus.last.text) return;
+                var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+                var now = Date.now();
+                if (m && now - Module.setStatus.last.time < 30) return; // if this is a progress update, skip it if too soon
+                Module.setStatus.last.time = now;
+                Module.setStatus.last.text = text;
+                var statusElement = document.getElementById('status');
+                if (statusElement) statusElement.innerHTML = text;
+            },
+            totalDependencies: 0,
+            monitorRunDependencies: function (left) {
+                this.totalDependencies = Math.max(this.totalDependencies, left);
+                Module.setStatus(left ? 'Preparing... (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')' : 'All downloads complete.');
+            }
+        };
+
+        Module.setStatus('Downloading...');
+
+        window.onerror = function (event) {
+            Module.setStatus('Exception thrown, see JavaScript console');
+            Module.setStatus = function (text) {
+                if (text) Module.printErr('[post-exception status] ' + text);
+            };
+        };
+
+        // --- Application Logic ---
+
+        let isMouseDown = false;
+        let lastMouseX = 0;
+        let lastMouseY = 0;
+        let lastTime = performance.now();
+
+        Module.onRuntimeInitialized = function () {
+            Module.setStatus('WASM Initialized. Upload map file(s) to start.');
+
+            // Initialize FileSystem
+            Module.ccall('wasm_init_filesystem', 'number', ['string'], ['/']);
+
+            // Initialize Viewer
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            Module.ccall('init_viewer', 'number', ['number', 'number'], [width, height]);
+
+            // Start render loop
+            requestAnimationFrame(renderLoop);
+
+            // Handle resize
+            window.addEventListener('resize', onResize);
+            onResize();
+        };
+
+        function renderLoop() {
+            const now = performance.now();
+            const deltaTime = (now - lastTime) / 1000.0;
+            lastTime = now;
+
+            if (Module.ccall) {
+                Module.ccall('update_viewer', null, ['number'], [deltaTime]);
+                Module.ccall('render_viewer', null, [], []);
+            }
+            requestAnimationFrame(renderLoop);
+        }
+
+        function onResize() {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const canvas = document.getElementById('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            if (Module.ccall) {
+                Module.ccall('resize_viewer', null, ['number', 'number'], [width, height]);
+            }
+        }
+
+        // Input Handling
+        const canvas = document.getElementById('canvas');
+
+        canvas.addEventListener('mousedown', (e) => {
+            isMouseDown = true;
+            lastMouseX = e.clientX;
+            lastMouseY = e.clientY;
+            canvas.focus();
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isMouseDown = false;
+        });
+
+        canvas.addEventListener('mousemove', (e) => {
+            if (isMouseDown && Module.ccall) {
+                const dx = e.clientX - lastMouseX;
+                const dy = e.clientY - lastMouseY;
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+                Module.ccall('on_mouse_move', null, ['number', 'number'], [dx, dy]);
+            }
+        });
+
+        window.addEventListener('keydown', (e) => {
+            if (Module.ccall) {
+                Module.ccall('on_key_down', null, ['number'], [e.keyCode]);
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (Module.ccall) {
+                Module.ccall('on_key_up', null, ['number'], [e.keyCode]);
+            }
+        });
+
+        async function processFile(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    const data = new Uint8Array(e.target.result);
+                    const filename = file.name;
+                    if (Module.FS && Module.FS.writeFile) {
+                        try {
+                            Module.FS.writeFile(filename, data);
+                            console.log('File written to MEMFS:', filename);
+                            resolve(filename);
+                        } catch (err) {
+                            reject(err);
+                        }
+                    } else {
+                        reject(new Error('Module.FS not available'));
+                    }
+                };
+                reader.onerror = reject;
+                reader.readAsArrayBuffer(file);
+            });
+        }
+
+        // Map Selection Logic
+        document.getElementById('loadButton').addEventListener('click', function () {
+            const selector = document.getElementById('mapSelector');
+            const selectedMap = selector.value;
+            if (!selectedMap) return;
+
+            Module.setStatus('Loading map: ' + selectedMap + '...');
+            console.log('Loading primary map:', selectedMap);
+
+            // Map name logic: remove extension if needed, but LoadMap handles paths mostly.
+            // However, native logic expects just the name often.
+            // Let's pass the basename (without .mrs) as commonly done.
+            // The value in dropdown will be the mount name (e.g. "Town").
+
+            const result = Module.ccall('load_map', 'number', ['string'], [selectedMap]);
+
+            if (result) {
+                Module.setStatus('Map Loaded: ' + selectedMap);
+            } else {
+                Module.setStatus('Failed to load map: ' + selectedMap);
+            }
+        });
+
+        // File Upload
+        document.getElementById('mapUpload').addEventListener('change', async function (e) {
+            const files = Array.from(e.target.files);
+            if (files.length === 0) return;
+
+            Module.setStatus(`Uploading ${files.length} file(s)...`);
+
+            try {
+                const filenames = await Promise.all(files.map(f => processFile(f)));
+
+                // Mount all archives first
+                Module.setStatus('Mounting archives...');
+                const availableMaps = [];
+
+                for (const name of filenames) {
+                    const lower = name.toLowerCase();
+                    if (lower.endsWith('.mrs')) {
+                        // Strip extension for CacheArchive because it appends it automatically
+                        const mountName = name.substring(0, name.length - 4);
+                        console.log('Mounting archive:', mountName);
+                        Module.ccall('mount_archive', 'number', ['string'], [mountName]);
+                        availableMaps.push(mountName);
+                    }
+                }
+
+                // Populate Dropdown
+                const selector = document.getElementById('mapSelector');
+                selector.innerHTML = ''; // Clear previous
+
+                if (availableMaps.length > 0) {
+                    availableMaps.sort();
+                    for (const mapName of availableMaps) {
+                        const option = document.createElement('option');
+                        option.value = mapName;
+                        option.text = mapName;
+                        selector.appendChild(option);
+                    }
+
+                    // Show selection UI
+                    document.getElementById('selectionArea').style.display = 'block';
+                    Module.setStatus('Files mounted. Please select a map to load.');
+                } else {
+                    Module.setStatus('Files uploaded, but no MRS archives found.');
+                }
+
+            } catch (err) {
+                console.error('Upload failed:', err);
+                Module.setStatus('Upload failed: ' + err.message);
+            }
+        });
+
+    </script>
+    {{{ SCRIPT }}}
+</body>
+
+</html>

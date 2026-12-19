@@ -1,0 +1,122 @@
+#pragma once
+
+#include "MTypes.h"
+
+#ifdef WIN32
+#pragma comment(lib, "Imm32.lib")
+#endif
+
+//////////////////////////////////
+// Messages
+// Win32 Constants for WASM/Linux
+#ifndef WIN32
+#ifndef WM_LBUTTONDOWN
+#define WM_MOUSEMOVE    0x0200
+#define WM_LBUTTONDOWN  0x0201
+#define WM_LBUTTONUP    0x0202
+#define WM_LBUTTONDBLCLK 0x0203
+#define WM_RBUTTONDOWN  0x0204
+#define WM_RBUTTONUP    0x0205
+#define WM_RBUTTONDBLCLK 0x0206
+#define WM_MBUTTONDOWN  0x0207
+#define WM_MBUTTONUP    0x0208
+#define WM_MBUTTONDBLCLK 0x0209
+#define WM_MOUSEWHEEL   0x020A
+#define WM_KEYDOWN      0x0100
+#define WM_KEYUP        0x0101
+#define WM_CHAR         0x0102
+#define WM_SYSKEYDOWN   0x0104
+#define WM_SYSKEYUP     0x0105
+#define WM_SYSCHAR      0x0106
+#define WM_HOTKEY       0x0312
+#define WM_INPUTLANGCHANGE 0x0051
+#define WM_IME_STARTCOMPOSITION 0x010D
+#define WM_IME_ENDCOMPOSITION 0x010E
+#define WM_IME_COMPOSITION 0x010F
+#define WM_IME_SETCONTEXT 0x0281
+#define WM_IME_NOTIFY 0x0282
+#define IMN_OPENCANDIDATE 0x0005
+#define IMN_CLOSECANDIDATE 0x0001
+#define IMN_CHANGECANDIDATE 0x0003
+
+#ifndef LOWORD
+#define LOWORD(l)           ((unsigned short)(((unsigned long)(l)) & 0xffff))
+#endif
+#ifndef HIWORD
+#define HIWORD(l)           ((unsigned short)((((unsigned long)(l)) >> 16) & 0xffff))
+#endif
+#endif
+#endif
+
+#define MWM_LBUTTONDOWN			0x0010
+#define MWM_LBUTTONUP			0x0011
+#define MWM_LBUTTONDBLCLK		0x0012
+#define MWM_RBUTTONDOWN			0x0013
+#define MWM_RBUTTONUP			0x0014
+#define MWM_RBUTTONDBLCLK		0x0015
+#define MWM_MBUTTONDOWN			0x0016
+#define MWM_MBUTTONUP			0x0017
+#define MWM_MBUTTONDBLCLK		0x0018
+#define MWM_MOUSEMOVE			0x0019
+#define MWM_MOUSEWHEEL			0x0020
+#define MWM_CHAR				0x0030
+#define MWM_KEYDOWN				0x0031
+#define MWM_KEYUP				0x0032
+#define MWM_SYSCHAR				0x0033
+#define MWM_SYSKEYDOWN			0x0034
+#define MWM_SYSKEYUP			0x0035
+#define MWM_HOTKEY				0x0040
+#define MWM_ACTIONKEYDOWN		0x0041
+#define MWM_ACTIONKEYUP			0x0042
+#define MWM_ACTIONPRESSED		0x0043
+#define MWM_ACTIONRELEASED		0x0044
+#define MWM_IMECOMPOSE			0x0050
+#define MWM_IMECONVERSION		0x0051
+//#define MWM_RESIZE				0x0052
+//#define MWM_MOVIE_NOTIFY		0x0060
+
+
+#define MIMECOMPOSITIONSTRING_LENGTH	256
+
+class MEvent{
+public:
+	int				nMessage;
+	MPOINT			Pos;
+	unsigned int	nKey;			// Key Code of WM_CHAR
+	int				nDelta;			// Wheel Mouse Delta
+	bool			bCtrl;
+	bool			bAlt;
+
+	static bool		bLButton;
+	static bool		bMButton;
+	static bool		bRButton;
+
+	static MPOINT	LatestPos;
+
+	char	szIMECompositionString[MIMECOMPOSITIONSTRING_LENGTH];
+	char	szIMECompositionResultString[MIMECOMPOSITIONSTRING_LENGTH];
+	static bool	bIMESupport;
+public:
+
+	// Async Functions
+	static bool GetShiftState();
+	static bool GetCtrlState();
+	static bool GetAltState();
+	static bool IsKeyDown(int key);
+
+	static bool GetLButtonState();
+	static bool GetMButtonState();
+	static bool GetRButtonState();
+
+	static MPOINT GetMousePos();
+
+	static void ForceSetIME(u32 fdwConversion, u32 fdwSentence);
+
+	static void SetIMESupport( bool bSupport)		{ bIMESupport = bSupport; }
+	static bool GetIMESupport()						{ return bIMESupport;}
+
+#define EVENT_NOT_PROCESSED			0x00
+#define EVENT_PROCESSED				0x01
+#define EVENT_MINT_TRANSLATED		0x02
+	int TranslateEvent(struct HWND__* hwnd, u32 message, u32 wparam, u32 lparam);
+};

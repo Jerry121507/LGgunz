@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="LOBBY_POLICY">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GunZ · 离线大厅</title>
+<link rel="stylesheet" href="lobby.css">
+<script defer src="lobby.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="folder" viewBox="0 0 24 24"><path d="M2 19V5q0-1 1-1h6l3 3h8q1 0 1 1v2M2 20l2-9h19l-2 9Z"/></symbol>
+<symbol id="sync" viewBox="0 0 24 24"><path d="M20 5v6h-6M4 19v-6h6M20 11a8.3 8.3 0 0 0-15-4M4 13a8.3 8.3 0 0 0 15 4"/></symbol>
+<symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+<symbol id="map" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17"/></symbol>
+</defs></svg>
+<img id="coast" src="background.jpg" alt="" draggable="false"><img id="preview" alt="" hidden><div id="veil"></div>
+<header>
+<button id="root"><svg><use href="#folder"/></svg>资源目录</button>
+<button id="guide"><svg><use href="#keys"/></svg>操作说明</button>
+<button id="options"><svg viewBox="0 0 24 24"><path d="M3 5h4m4 0h10M3 12h10m4 0h4M3 19h2m4 0h12"/><circle cx="9" cy="5" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="19" r="2"/></svg>游戏设置</button></header>
+<main>
+<aside>
+<section><strong>选择地图</strong><span id="total"></span><div class="space"></div>
+<button id="refresh" title="刷新地图列表 (⌘R)" aria-label="刷新地图列表"><svg><use href="#sync"/></svg></button></section>
+<div id="maps" role="group" aria-label="地图列表"></div>
+<button id="open"><svg><use href="#folder"/></svg>打开地图文件夹<span>↗</span></button>
+<button id="files"><svg><use href="#layers"/></svg>资源替换<span id="count"></span></button>
+</aside>
+<button id="play" disabled>开始练习 <svg viewBox="0 0 24 24"><path d="M2 12h18m-8-8 8 8-8 8"/></svg></button>
+</main>
+<div id="notice" role="status" hidden></div>
+<dialog id="dialog"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
+<div id="help"><h3>操作说明</h3>
+<dl><dt>选择地图 · 开始练习</dt><dd>↑ ↓ · 回车</dd><dt>移动 · 跳跃</dt><dd id="moveHint">W A S D · 空格</dd><dt>捕获鼠标 · 攻击</dt><dd id="attackHint">点击画面 · 左键</dd><dt>切换视角</dt><dd>V</dd><dt>换弹</dt><dd id="reloadHint">R</dd><dt>游戏设置 · 返回大厅</dt><dd>Esc · ⌘ L</dd><dt>刷新列表 · 重新进入地图</dt><dd>⌘ R</dd></dl>
+</div>
+<div id="resources"><h3>外部资源</h3>
+<label><input id="toggle" type="checkbox"> 使用外部模型、界面和音频等替换文件</label>
+<p>将兼容的 .mrs 地图包放入 Maps 文件夹，回到大厅点刷新。可放入同名的 .jpg 或 .png 预览图。地图单独选择，不受此开关影响。</p>
+<p id="summary"></p><ul id="issues"></ul></div></dialog>
+</body></html>

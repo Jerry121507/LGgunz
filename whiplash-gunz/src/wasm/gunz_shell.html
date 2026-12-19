@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GunZ · Town Offline</title>
+    <link rel="stylesheet" href="js/features/daily-bounty/daily-bounty.css">
+    <link rel="stylesheet" href="js/shell/gunz-shell.css">
+</head>
+
+<body>
+    <!-- First-launch modal: shown until user clicks or localStorage flag is set -->
+    <div id="launch-overlay">
+        <div id="launch-panel">
+            <div id="launch-title">Whiplash GunZ</div>
+            <div id="launch-subtitle">The Ultimate Gaming Experience</div>
+            <button id="launch-btn" onclick="onLaunchClick()">Start Game</button>
+        </div>
+    </div>
+
+    <div id="canvas-container">
+        <canvas class="emscripten" id="canvas" oncontextmenu="event.preventDefault()" tabindex=-1 width="1024" height="768"></canvas>
+        <div id="status">Loading...</div>
+        <div id="preload-bar-container"><div id="preload-bar"></div></div>
+        <a id="login-discord-toast" href="https://discord.gg/ABG8JxuBQm" target="_blank" rel="noopener">
+            <svg width="14" height="11" viewBox="0 0 24 18.5" aria-hidden="true"><path d="M20.317 1.5a19.79 19.79 0 00-4.885-1.515.074.074 0 00-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 00-5.487 0 12.64 12.64 0 00-.617-1.25.077.077 0 00-.079-.037A19.74 19.74 0 003.677 1.5a.07.07 0 00-.032.028C.533 6.176-.32 10.71.099 15.188a.082.082 0 00.031.056 19.9 19.9 0 005.993 3.03.078.078 0 00.084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 00-.041-.106 13.1 13.1 0 01-1.872-.892.077.077 0 01-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 01.078-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 01.078.01c.12.099.246.198.373.292a.077.077 0 01-.006.127 12.3 12.3 0 01-1.873.892.077.077 0 00-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 00.084.028 19.84 19.84 0 006.002-3.03.077.077 0 00.032-.055c.5-5.177-.838-9.674-3.549-13.66a.06.06 0 00-.031-.03zM8.02 12.46c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.095 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"/></svg>
+            <span class="discord-toast-text">Join our Discord for updates and matches</span>
+            <span class="discord-toast-join">Join</span>
+        </a>
+        <div id="login-method-overlay">
+
+            <!-- Session connect: shown when a stored Google session token exists -->
+            <div id="session-connect-picker" style="display:none">
+                <div id="session-connect-label">Logged in as Google account</div>
+                <span id="session-switch-link" onclick="onSwitchLoginMethod()">Use a different sign-in method</span>
+            </div>
+
+            <!-- Method picker: shown when no method is selected yet -->
+            <div id="login-method-picker">
+                <button id="google-login-btn" onclick="onGoogleLoginClick()">
+                    <svg width="18" height="18" viewBox="0 0 18 18">
+                        <path fill="#4285F4" d="M16.51 8H8.98v3h4.3c-.18 1-.74 1.48-1.6 2.04v2.01h2.6a7.8 7.8 0 002.38-5.88c0-.57-.05-.66-.15-1.18z"/>
+                        <path fill="#34A853" d="M8.98 17c2.16 0 3.97-.72 5.3-1.94l-2.6-2a4.8 4.8 0 01-7.18-2.54H1.83v2.07A8 8 0 008.98 17z"/>
+                        <path fill="#FBBC05" d="M4.5 10.52a4.8 4.8 0 010-3.04V5.41H1.83a8 8 0 000 7.18l2.67-2.07z"/>
+                        <path fill="#EA4335" d="M8.98 4.18c1.17 0 2.23.4 3.06 1.2l2.3-2.3A8 8 0 001.83 5.4L4.5 7.49a4.77 4.77 0 014.48-3.31z"/>
+                    </svg>
+                    Sign in with Google
+                </button>
+                <div class="login-method-divider">— or —</div>
+                <button id="password-login-btn" onclick="onPasswordLoginClick()">
+                    Sign in with Password
+                </button>
+                <div id="create-account-link-row">
+                    <a href="/register/" id="create-account-link" target="_blank" rel="noopener">New here? Create an account</a>
+                </div>
+            </div>
+
+            <!-- Active method indicator: shown after a method is chosen -->
+            <div id="login-method-active" style="display:none">
+                <div id="login-method-status"></div>
+                <div id="login-switch-link" onclick="onSwitchLoginMethod()">Use a different sign-in method</div>
+            </div>
+
+        </div>
+    </div>
+
+    <div id="output"></div>
+
+    <script type='text/javascript'>
+        var statusElement = document.getElementById('status');
+        var outputElement = document.getElementById('output');
+
+        // Read packaged resources directly from this Mac.
+        var GUNZ_ASSET_BASE = '/game-data/';
+        // Only preload essential files needed to show loading screen
+        // Other assets will be fetched by C++ during loading screen display
+        var GUNZ_ASSET_MANIFEST = [
+            ['Interface/default_lmc_v10.mrs',    'Interface/Default.mrs'],  // Loading screen images
+            ['system_ogz_v2.mrs',           'system.mrs'],             // InitLocale, notify.xml
+        ];
+
+        function gunzFetchLocal(url) {
+            return fetch(url, {cache: 'no-store', mode: 'same-origin'}).then(function(response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status + ' for ' + url);
+                return response.arrayBuffer();
+            });
+        }
+        window['gunzFetchLocal'] = gunzFetchLocal;
+
+        function gunzPreloadAssets() {
+            Module.setStatus('Loading assets...');
+
+            var barContainer = document.getElementById('preload-bar-container');
+            var bar = document.getElementById('preload-bar');
+            if (barContainer) barContainer.style.display = 'block';
+
+            var dirs = ['Interface', 'SFX', 'Model', 'Maps'];
+            for (var i = 0; i < dirs.length; i++) {
+                try { Module.FS.mkdir(dirs[i]); } catch (e) { /* exists */ }
+            }
+
+            var total = GUNZ_ASSET_MANIFEST.length;
+            var loaded = 0;
+
+            var promises = GUNZ_ASSET_MANIFEST.map(function(entry) {
+                var remoteFile = entry[0];
+                var memfsPath = entry[1];
+                var url = GUNZ_ASSET_BASE + remoteFile;
+
+                return gunzFetchLocal(url).then(function(buffer) {
+                    Module.FS.writeFile(memfsPath, new Uint8Array(buffer));
+                    loaded++;
+                    var pct = Math.round((loaded / total) * 100);
+                    Module.setStatus('Loading assets... (' + loaded + '/' + total + ')');
+                    if (bar) bar.style.width = pct + '%';
+                    console.log('[Preload] ' + memfsPath + ' (' + buffer.byteLength + ' bytes)');
+                }).catch(function(e) {
+                    console.error('[Preload FAILED] ' + url + ': ' + e);
+                    loaded++;
+                    var pct = Math.round((loaded / total) * 100);
+                    Module.setStatus('Loading assets... (' + loaded + '/' + total + ')');
+                    if (bar) bar.style.width = pct + '%';
+                });
+            });
+
+            return Promise.all(promises).then(function() {
+                console.log('[Preload] All ' + total + ' assets loaded.');
+                Module.setStatus('');
+                if (barContainer) barContainer.style.display = 'none';
+            });
+        }
+
+        // ── Google OAuth login ─────────────────────────────────────────────────
+
+        var GUNZ_GOOGLE_CLIENT_ID = 'YOUR_GOOGLE_CLIENT_ID.apps.googleusercontent.com';
+
+        // ── Session token auto-login ───────────────────────────────────────────
+
+        function clearGoogleSessionState() {
+            window['_pendingSessionLogin'] = null;
+
+            if (typeof Module !== 'undefined' && Module['ccall']) {
+                Module['ccall']('WasmClearGoogleSessionState', null, [], []);
+            }
+        }
+
+        function prepareStoredGoogleSession() {
+            if (typeof Module === 'undefined' || !Module['ccall']) {
+                return false;
+            }
+            return Module['ccall']('WasmPrepareStoredGoogleSession', 'number', [], []) === 1;
+        }
+
+        // Called from C++ via js_init_login_screen() after the login screen is shown.
+        // Asks C++ to validate localStorage state, then activates the appropriate login mode.
+        window['initLoginScreen'] = function () {
+            var method = localStorage.getItem('gunz_loginMethod');
+            if (method === 'google') {
+                // Previous choice was Google — ask C++ to validate and prepare the session.
+                if (prepareStoredGoogleSession()) {
+                    // Session token exists — show connect button instead of auto-logging in
+                    window['_pendingSessionLogin'] = true;
+                    showSessionConnectPicker();
+                } else {
+                    // No session — show picker (Google button is prominent)
+                    showMethodPicker();
+                }
+            } else if (method === 'password') {
+                // Previous choice was password — show password form directly
+                activatePasswordMode();
+            } else {
+                // First visit — show the method picker
+                showMethodPicker();
+            }
+        };
+
+        // Called from C++ (legacy path) — kept for backwards compatibility.
+        // Now shows the session connect button instead of auto-logging in.
+        window['executePendingSessionLogin'] = function () {
+            if (prepareStoredGoogleSession()) {
+                window['_pendingSessionLogin'] = true;
+                showSessionConnectPicker();
+            }
+        };
+
+        // ── Login method picker helpers ────────────────────────────────────────
+
+        function showMethodPicker() {
+            var picker   = document.getElementById('login-method-picker');
+            var active   = document.getElementById('login-method-active');
+            var session  = document.getElementById('session-connect-picker');
+            if (picker)  picker.style.display  = 'flex';
+            if (active)  active.style.display  = 'none';
+            if (session) session.style.display = 'none';
+            positionLoginMethodOverlay(); // reposition for picker mode
+        }
+
+        function showSessionConnectPicker() {
+            var picker   = document.getElementById('login-method-picker');
+            var active   = document.getElementById('login-method-active');
+            var session  = document.getElementById('session-connect-picker');
+            var label    = document.getElementById('session-connect-label');
+            if (picker)  picker.style.display  = 'none';
+            if (active)  active.style.display  = 'none';
+            if (session) session.style.display = 'flex';
+            if (label) {
+                var userName = localStorage.getItem('gunz_GoogleUserName');
+                label.textContent = userName ? ('Logged in as ' + userName) : 'Logged in as Google account';
+            }
+            if (typeof Module !== 'undefined' && Module['ccall']) {
+                if (prepareStoredGoogleSession()) {
+                    window['_pendingSessionLogin'] = true;
+                    Module['ccall']('WasmShowLoginOKButton', null, ['number'], [1]);
+                } else {
+                    showMethodPicker();
+                }
+            }
+            positionLoginMethodOverlay();
+        }
+
+        function showActiveMethod(method, statusText) {
+            var picker  = document.getElementById('login-method-picker');
+            var session = document.getElementById('session-connect-picker');
+            var active  = document.getElementById('login-method-active');
+            var status  = document.getElementById('login-method-status');
+            if (picker)  picker.style.display  = 'none';
+            if (session) session.style.display = 'none';
+            if (active)  active.style.display  = 'flex';
+            if (status)  status.textContent = statusText || '';
+        }
+
+        function setPasswordInputsVisible(visible) {
+            // TextOverlayManager creates HTML input elements via syncWidget.
+            // It tracks them by widget pointer (uintptr_t). We target the
+            // LoginID and LoginPassword overlays by their type: password inputs
+            // and visible text inputs inside the canvas-container that are managed
+            // by the overlay pool (.text-overlay-item elements).
+            // When visible=false we suppress them; when true they reappear on the
+            // next SyncAllEditWidgets() call from the C++ frame loop (which re-shows
+            // them if the underlying MEdit widget is visible).
+            // Forcing display here is only needed to hide them immediately.
+            if (!visible) {
+                var items = document.querySelectorAll('.text-overlay-item');
+                items.forEach(function (el) {
+                    el.style.display = 'none';
+                });
+            }
+            // When making visible, we rely on the C++ frame loop + SyncAllEditWidgets
+            // to show the correct overlays once WasmShowPasswordForm(1) has made the
+            // underlying MEdit widgets visible.
+        }
+
+        function activatePasswordMode() {
+            localStorage.setItem('gunz_loginMethod', 'password');
+            showActiveMethod('password', 'Sign in with password');
+            // Show C++ password-form widgets (LoginID, LoginPassword, etc.)
+            if (typeof Module !== 'undefined' && Module['ccall']) {
+                Module['ccall']('WasmShowPasswordForm', null, ['number'], [1]);
+            }
+            // HTML overlays will be shown on the next C++ frame sync
+            positionLoginMethodOverlay(); // reposition below LoginRememberPass
+        }
+
+
+        function activateGoogleMode() {
+            localStorage.setItem('gunz_loginMethod', 'google');
+            showActiveMethod('google', 'Sign in with Google');
+            // Hide C++ password-form widgets (should already be hidden)
+            if (typeof Module !== 'undefined' && Module['ccall']) {
+                Module['ccall']('WasmShowPasswordForm', null, ['number'], [0]);
+            }
+            // Immediately hide any visible text overlay inputs
+            setPasswordInputsVisible(false);
+        }
+
+        function onGoogleLoginClick() {
+            if (!window.google || !window.google.accounts) {
+                activateGoogleMode();
+                var status = document.getElementById('login-method-status');
+                if (status) status.textContent = 'Loading Google SDK...';
+                setTimeout(onGoogleLoginClick, 500);
+                return;
+            }
+
+            activateGoogleMode();
+            var status = document.getElementById('login-method-status');
+            if (status) status.textContent = 'Authenticating...';
+
+            window.google.accounts.id.initialize({
+                client_id: GUNZ_GOOGLE_CLIENT_ID,
+                callback: function (response) {
+                    if (!response.credential) {
+                        // User cancelled — return to picker
+                        showMethodPicker();
+                        localStorage.removeItem('gunz_loginMethod');
+                        return;
+                    }
+                    if (typeof window['gunzGoogleSessionLogin'] !== 'function') {
+                        if (status) status.textContent = 'Google session login is not available.';
+                        return;
+                    }
+                    window['gunzGoogleSessionLogin'](response.credential).catch(function (error) {
+                        console.error('[Auth] Google session login failed:', error);
+                        if (status) {
+                            status.textContent = (error && error.message)
+                                ? error.message
+                                : 'Google sign-in failed.';
+                        }
+                    });
+                },
+                auto_select: false,
+                cancel_on_tap_outside: true
+            });
+            window.google.accounts.id.prompt();
+        }
+
+        function onPasswordLoginClick() {
+            activatePasswordMode();
+        }
+
+        // Called when user clicks "Use a different sign-in method"
+        function onSwitchLoginMethod() {
+            // Clear stored method preference, session tokens, and cached user name
+            clearGoogleSessionState();
+            var session = document.getElementById('session-connect-picker');
+            if (session) session.style.display = 'none';
+
+            // Clear any pending C++ tokens, hide the password form and the
+            // standalone login button (used in the session token path).
+            if (typeof Module !== 'undefined' && Module['ccall']) {
+                Module['ccall']('WasmShowPasswordForm', null, ['number'], [0]);
+            }
+
+            // Hide any active text input overlays
+            setPasswordInputsVisible(false);
+
+            // Return to the method picker
+            showMethodPicker();
+        }
+
+        // ── Login method overlay positioning ──────────────────────────────────
+        // Uses the same coordinate system as TextOverlayManager: widget rects
+        // are returned by WasmGetWidgetRect in Mint 800x600 logical space,
+        // then scaled to CSS pixels relative to canvas-container.
+
+        // Returns {x, y, w, h} in Mint 800x600 coords, or null if the widget
+        // is not found or not currently visible.
+        function getWidgetRect(name) {
+            var result = Module['ccall']('WasmGetWidgetRect', 'string', ['string'], [name]);
+            if (!result || result.length === 0) return null;
+            var parts = result.split(',');
+            if (parts.length !== 4) return null;
+            return {
+                x: parseInt(parts[0], 10),
+                y: parseInt(parts[1], 10),
+                w: parseInt(parts[2], 10),
+                h: parseInt(parts[3], 10)
+            };
+        }
+
+        // ── Responsive canvas sizing ──
+        // Display size: use the full browser viewport except on portrait
+        // displays. The desktop client UI is authored for landscape 4:3; on a
+        // phone, fit that canvas to the available width and letterbox above and
+        // below so controls remain usable instead of becoming a tall layout.
+        // Internal resolution: display size × devicePixelRatio (capped) or the
+        // render_scale URL param. The C++ side reads the target via
+        // window.gunzGetTargetResolution() at startup and on WasmResizeDisplay.
+        var GUNZ_MIN_INTERNAL_W = 640, GUNZ_MIN_INTERNAL_H = 480;
+        var GUNZ_MAX_INTERNAL_W = 4096, GUNZ_MAX_INTERNAL_H = 4096;
+
+        function gunzGetRenderScale() {
+            var p = new URLSearchParams(window.location.search).get('render_scale');
+            var s = p ? parseFloat(p) : NaN;
+            if (!isFinite(s) || s <= 0) {
+                // Default: match physical pixels, capped at 2x to bound GPU load
+                s = Math.min(window.devicePixelRatio || 1, 2);
+            }
+            return s;
+        }
+
+        function gunzGetDisplaySize() {
+            if (window['offlineDisplaySize']) return window['offlineDisplaySize']();
+            var availW = Math.max(1, window.innerWidth);
+            var availH = Math.max(1, window.innerHeight);
+            if (availW / availH < 4 / 3)
+                return [availW, Math.max(1, Math.round(availW * 3 / 4))];
+            return [availW, availH];
+        }
+
+        window['gunzGetTargetResolution'] = function () {
+            if (window['offlineResolution']) return window['offlineResolution']();
+            var d = gunzGetDisplaySize();
+            var scale = gunzGetRenderScale();
+
+            // Apply one scale to both axes. This retains the viewport aspect
+            // ratio when the minimum or maximum drawing-buffer limit applies.
+            scale = Math.max(scale,
+                GUNZ_MIN_INTERNAL_W / d[0], GUNZ_MIN_INTERNAL_H / d[1]);
+            scale = Math.min(scale,
+                GUNZ_MAX_INTERNAL_W / d[0], GUNZ_MAX_INTERNAL_H / d[1]);
+
+            return [Math.max(1, Math.round(d[0] * scale)),
+                    Math.max(1, Math.round(d[1] * scale))];
+        };
+
+        // Current internal (logical) resolution as reported by the engine.
+        // Falls back to 800x600 before the runtime is up.
+        function gunzGetLogicalSize() {
+            if (_runtimeReady) {
+                try {
+                    return [Module.ccall('WasmGetLogicalWidth', 'number', [], []),
+                            Module.ccall('WasmGetLogicalHeight', 'number', [], [])];
+                } catch (e) { /* fall through */ }
+            }
+            return [800, 600];
+        }
+
+        function gunzFitCanvas() {
+            var canvas = document.getElementById('canvas');
+            if (!canvas) return;
+            var d = gunzGetDisplaySize();
+            canvas.style.width = d[0] + 'px';
+            canvas.style.height = d[1] + 'px';
+        }
+
+        var _gunzResizeTimer = null;
+        function gunzOnWindowResize() {
+            gunzFitCanvas();  // CSS display-rect fit immediately (cheap)
+            // Debounce the expensive internal-resolution change (device reset)
+            if (_gunzResizeTimer) clearTimeout(_gunzResizeTimer);
+            _gunzResizeTimer = setTimeout(function () {
+                _gunzResizeTimer = null;
+                if (!_runtimeReady) return;
+                var t = window['gunzGetTargetResolution']();
+                try {
+                    Module.ccall('WasmResizeDisplay', null, ['number', 'number'], [t[0], t[1]]);
+                } catch (e) {
+                    console.error('WasmResizeDisplay failed:', e);
+                }
+            }, 250);
+        }
+        window.addEventListener('resize', gunzOnWindowResize);
+        // Chrome's device emulation can change the visual viewport without
+        // dispatching window.resize. Listen to both sources so a portrait
+        // resize immediately updates the canvas CSS rect as well as the WASM
+        // drawing buffer.
+        if (window.visualViewport)
+            window.visualViewport.addEventListener('resize', gunzOnWindowResize);
+        window.addEventListener('orientationchange', gunzOnWindowResize);
+
+        // DevTools device emulation can update innerWidth/innerHeight without
+        // dispatching either resize event. Poll only for a size change so the
+        // canvas CSS rect cannot remain at the previous emulated viewport.
+        var _gunzLastDisplayWidth = 0;
+        var _gunzLastDisplayHeight = 0;
+        function gunzWatchViewport() {
+            var d = gunzGetDisplaySize();
+            if (d[0] !== _gunzLastDisplayWidth || d[1] !== _gunzLastDisplayHeight) {
+                _gunzLastDisplayWidth = d[0];
+                _gunzLastDisplayHeight = d[1];
+                gunzOnWindowResize();
+            }
+            window.requestAnimationFrame(gunzWatchViewport);
+        }
+        gunzFitCanvas();
+        gunzWatchViewport();
+
+        // Positions the login method overlay with two modes:
+        //   - Picker mode  : vertically centered in the form area (LoginID..LoginRememberPass).
+        //   - Password mode: just below the LoginRememberPass checkbox.
+        // WasmGetWidgetRect returns rects regardless of widget visibility, so all
+        // three widgets are always queryable even when the password form is hidden.
+        function positionLoginMethodOverlay() {
+            var overlay = document.getElementById('login-method-overlay');
+            var canvas  = document.getElementById('canvas');
+            if (!overlay || !canvas) return;
+
+            // Scale factors: Mint logical space -> canvas CSS pixels.
+            // The logical resolution follows the internal render resolution.
+            var canvasRect = canvas.getBoundingClientRect();
+            var logical = gunzGetLogicalSize();
+            var scaleX = canvasRect.width  / logical[0];
+            var scaleY = canvasRect.height / logical[1];
+
+            // Text and controls of this overlay (and the Discord toast) grow with the Mint UI
+            // (height / 600) but only by LOGIN_OVERLAY_SCALE_FOLLOW of the extra, so they stay
+            // modest next to Mint's own smaller text (1.0 would follow it 1:1). 1/3 gives 1.2 at a
+            // canvas height of 953, 1.27 at 1080 and 1.47 at 1440.
+            var LOGIN_OVERLAY_SCALE_FOLLOW = 1 / 3;
+            var uiScale = 1 + Math.max(0, canvasRect.height / 600 - 1) * LOGIN_OVERLAY_SCALE_FOLLOW;
+            var container = document.getElementById('canvas-container');
+            if (container) container.style.setProperty('--login-s', uiScale.toFixed(3));
+
+            var pickerEl       = document.getElementById('login-method-picker');
+            var sessionEl      = document.getElementById('session-connect-picker');
+            var pickerVisible  = (pickerEl  && pickerEl.style.display  !== 'none') ||
+                                 (sessionEl && sessionEl.style.display !== 'none');
+
+            var pwWidget     = getWidgetRect('LoginPassword');     // width reference
+            var topWidget    = getWidgetRect('LoginID');           // top of form
+            var bottomWidget = getWidgetRect('LoginRememberPass'); // bottom of form
+
+            if (!pwWidget || !topWidget || !bottomWidget) {
+                // Fallback: fixed position authored in the 800x600 base space,
+                // expressed as fractions of the canvas CSS size.
+                overlay.style.left  = (430 / 800 * canvasRect.width) + 'px';
+                overlay.style.top   = ((pickerVisible ? 220 : 420) / 600 * canvasRect.height) + 'px';
+                overlay.style.width = (160 / 800 * canvasRect.width) + 'px';
+                return;
+            }
+
+            var btnX = pwWidget.x;
+            var btnW = pwWidget.w;
+            var btnY;
+
+            if (pickerVisible) {
+                // Method picker: vertically centered in the form area.
+                var formTop    = topWidget.y;
+                var formBottom = bottomWidget.y + bottomWidget.h;
+                var formHeight = formBottom - formTop;
+                // Picker height is ~98 CSS px at scale 1 (two buttons, divider,
+                // signup link); convert to Mint logical units before centering.
+                var pickerH = 98 * uiScale / scaleY;
+                btnY = formTop + (formHeight - pickerH) / 2;
+            } else {
+                // Password mode active panel: just below LoginRememberPass.
+                // The 8px gap is authored in the 800x600 base space.
+                btnY = bottomWidget.y + bottomWidget.h + 8 * (logical[1] / 600);
+            }
+
+            // Position relative to canvas-container (the overlay's offsetParent).
+            overlay.style.left  = (btnX * scaleX) + 'px';
+            overlay.style.top   = (btnY * scaleY) + 'px';
+            // overlay.style.width = (btnW * scaleX) + 'px';
+        }
+
+        // <discord-toast>
+        // Discord invite toast: slides down from the top of the canvas when the login
+        // screen opens, then slides away. It is skipped on a first visit (the launch
+        // modal already carries the invite) and rate-limited so a failed login that
+        // reopens the overlay does not replay it.
+        var _discordToastSkip = (function () {
+            try { return window['localStorage'].getItem('gunz_launched') !== '1'; } catch (e) { return true; }
+        })();
+        var _discordToastLast = 0;
+        var _discordToastTimer = 0;
+        var _discordToastHideTimer = 0;
+        var DISCORD_TOAST_VISIBLE_MS = 6000;
+        var DISCORD_TOAST_COOLDOWN_MS = 30000;
+
+        function hideDiscordToast() {
+            var el = document.getElementById('login-discord-toast');
+            if (!el) return;
+            clearTimeout(_discordToastTimer);
+            el.classList.remove('show');
+            clearTimeout(_discordToastHideTimer);
+            _discordToastHideTimer = setTimeout(function () {
+                if (!el.classList.contains('show')) el.style.display = 'none';
+            }, 500);
+        }
+
+        function showDiscordToast() {
+            var el = document.getElementById('login-discord-toast');
+            if (!el) return;
+            if (_discordToastSkip) { _discordToastSkip = false; return; }
+            var now = Date.now();
+            if (now - _discordToastLast < DISCORD_TOAST_COOLDOWN_MS) return;
+            _discordToastLast = now;
+            clearTimeout(_discordToastHideTimer);
+            el.style.display = 'flex';
+            void el.offsetWidth; // commit the start position so the slide-in animates
+            el.classList.add('show');
+            clearTimeout(_discordToastTimer);
+            _discordToastTimer = setTimeout(hideDiscordToast, DISCORD_TOAST_VISIBLE_MS);
+        }
+
+        (function () {
+            var el = document.getElementById('login-discord-toast');
+            if (!el) return;
+            // Hovering keeps it on screen so the link can be reached.
+            el.addEventListener('mouseenter', function () { clearTimeout(_discordToastTimer); });
+            el.addEventListener('mouseleave', function () {
+                if (el.classList.contains('show')) _discordToastTimer = setTimeout(hideDiscordToast, 2000);
+            });
+        })();
+        // </discord-toast>
+
+        // C++ calls this (via js_show_google_login_overlay) to show/hide the overlay.
+        window['showGoogleLoginOverlay'] = function (show) {
+            var overlay = document.getElementById('login-method-overlay');
+            if (!overlay) return;
+            var opening = show && overlay.style.display !== 'block';
+            if (!show) { overlay.style.display = 'none'; hideDiscordToast(); return; }
+            // Always position then show. positionLoginMethodOverlay() has a hard
+            // fallback, so the overlay is always placed even if no widget rect is
+            // available yet (WasmGetWidgetRect now returns rects for hidden widgets).
+            positionLoginMethodOverlay();
+            overlay.style.display = 'block';
+            // Restore the correct login mode every time the login overlay opens.
+            window['initLoginScreen']();
+            if (opening) showDiscordToast();
+        };
+
+        window.addEventListener('resize', function () {
+            var overlay = document.getElementById('login-method-overlay');
+            if (overlay && overlay.style.display !== 'none') positionLoginMethodOverlay();
+        });
+
+        // ── Launch Gate ──
+        // noInitialRun: true stops Emscripten from calling main() automatically.
+        // onRuntimeInitialized fires when the WASM runtime + FS are ready but before main().
+        // We manually call Module.callMain() only after BOTH the runtime is ready AND the user
+        // has passed the launch gate (click on first visit, or localStorage flag on return).
+        var _runtimeReady = false;
+        var _userGatePassed = (localStorage.getItem('gunz_launched') === '1');
+
+        // Returning visitor: hide the modal immediately without waiting for a click.
+        if (_userGatePassed) {
+            var _overlay = document.getElementById('launch-overlay');
+            if (_overlay) _overlay.parentNode.removeChild(_overlay);
+        }
+
+        function _tryLaunch() {
+            if (!_runtimeReady || !_userGatePassed) return;
+            // Preload assets then start main.  gunzPreloadAssets() returns a Promise.
+            gunzPreloadAssets().then(function () {
+                Module.callMain([]);
+            });
+        }
+
+        function onLaunchClick() {
+            localStorage.setItem('gunz_launched', '1');
+            var overlay = document.getElementById('launch-overlay');
+            if (overlay) overlay.parentNode.removeChild(overlay);
+            _userGatePassed = true;
+            _tryLaunch();
+        }
+
+        var Module = {
+            noInitialRun: true,
+            preRun: [],
+            postRun: [],
+            print: (function () {
+                return function (text) {
+                    if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
+                    console.log(text);
+                    if (outputElement) {
+                        // Append as text: game output can contain strings received from the server.
+                        outputElement.appendChild(document.createTextNode(text));
+                        outputElement.appendChild(document.createElement('br'));
+                        outputElement.scrollTop = outputElement.scrollHeight;
+                    }
+                };
+            })(),
+            printErr: function (text) {
+                if (arguments.length > 1) text = Array.prototype.slice.call(arguments).join(' ');
+                console.error(text);
+            },
+            canvas: (function () {
+                var canvas = document.getElementById('canvas');
+                return canvas;
+            })(),
+            setStatus: function (text) {
+                if (!Module.setStatus.last) Module.setStatus.last = { time: Date.now(), text: '' };
+                if (text === Module.setStatus.last.text) return;
+                var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+                var now = Date.now();
+                if (m && now - Module.setStatus.last.time < 30) return; // if this is a progress update, skip it if too soon
+                Module.setStatus.last.time = now;
+                Module.setStatus.last.text = text;
+                if (m) {
+                    text = m[1];
+                }
+                statusElement.textContent = text;
+                if (text === "") statusElement.style.display = 'none';
+                else statusElement.style.display = 'block';
+            },
+            totalDependencies: 0,
+            monitorRunDependencies: function (left) {
+                this.totalDependencies = Math.max(this.totalDependencies, left);
+                Module.setStatus(left ? 'Preparing... (' + (this.totalDependencies - left) + '/' + this.totalDependencies + ')' : 'All downloads complete.');
+            },
+            onRuntimeInitialized: function () {
+                _runtimeReady = true;
+                _tryLaunch();
+            }
+        };
+        Module.setStatus('Downloading...');
+        window.onerror = function (event) {
+            Module.setStatus('Exception thrown, see JavaScript console');
+        };
+
+        // Manager classes (TextOverlayManager, WebSocketNetManager, WebAudioManager) and their
+        // window.overlayManager / window.netManager / window.audioManager instantiation are
+        // defined in managers_post.js (compiled by Closure via --post-js), so that EM_JS/EM_ASM
+        // property renames are consistent between the dispatch table and the class definitions.
+    </script>
+    {{{ SCRIPT }}}
+</body>
+
+</html>

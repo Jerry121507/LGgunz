@@ -1,0 +1,21 @@
+{
+  "name": "gunz-wasm-ui-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "startup-resize": "node startup-resize.mjs",
+    "keybind-input": "node keybind-input.mjs",
+    "authenticated-visual-audit": "bash run-authenticated-visual-audit.sh",
+    "authenticated-visual-audit:client": "node authenticated-visual-audit.mjs",
+    "authenticated-visual-audit:lobby": "GUNZ_UI_SCENARIO=lobby bash run-authenticated-visual-audit.sh",
+    "quest-visual-audit": "node quest-visual-audit.mjs",
+    "quest-multiplayer-scoreboard-audit": "node quest-multiplayer-scoreboard-audit.mjs",
+    "duel-observer-visual-audit": "node duel-observer-visual-audit.mjs",
+    "quest-stage-visual-audit": "GUNZ_QUEST_AUDIT_MODE=stage node quest-visual-audit.mjs",
+    "screen-effects-visual-audit": "GUNZ_QUEST_AUDIT_MODE=effects node quest-visual-audit.mjs",
+    "mesh-load-race": "node mesh-load-race.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

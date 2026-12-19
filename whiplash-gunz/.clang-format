@@ -1,0 +1,14 @@
+# Style for the WASM porting shim layer (src/wasm, src/CSCommon, src/MatchServer).
+# Apply to CHANGED LINES ONLY via `git clang-format` — do NOT reformat the
+# vendored native tree (src/sdk, src/Gunz, src/RealSpace2, ...) which uses a
+# different (tab-based) style. A blanket reformat would produce a >1M-line diff
+# and destroy git blame / upstream tracking. See docs/ARCHITECTURE_REVIEW.md §2.3.
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 100
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: false
+SortIncludes: false
