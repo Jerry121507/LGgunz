@@ -14,6 +14,8 @@
 <symbol id="keys" viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h1m3 0h1m3 0h1m3 0h1M5 12h1m3 0h1m3 0h1m3 0h1M8 15h8"/></symbol>
 <symbol id="layers" viewBox="0 0 24 24"><path d="M2 7l10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
 <symbol id="map" viewBox="0 0 24 24"><path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3ZM9 2v17M15 5v17"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/></symbol>
+<symbol id="shirt" viewBox="0 0 24 24"><path d="M8 3a4.1 4.1 0 0 0 8 0l6 3-2 5-3-1v11H7V10l-3 1-2-5Z"/></symbol>
 </defs></svg>
 <img id="coast" src="background.jpg" alt="" draggable="false"><img id="preview" alt="" hidden><div id="veil"></div>
 <header>
@@ -23,9 +25,10 @@
 <main>
 <aside>
 <section><strong>选择地图</strong><span id="total"></span><div class="space"></div>
-<button id="refresh" title="刷新地图列表 (⌘R)" aria-label="刷新地图列表"><svg><use href="#sync"/></svg></button></section>
+<button id="refresh" title="刷新地图和皮肤 (⌘R)" aria-label="刷新地图和皮肤"><svg><use href="#sync"/></svg></button></section>
 <div id="maps" role="group" aria-label="地图列表"></div>
 <button id="open"><svg><use href="#folder"/></svg>打开地图文件夹<span>↗</span></button>
+<button id="skin" aria-haspopup="dialog"><svg><use href="#person"/></svg>人物皮肤<span id="skinName"></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
 <button id="files"><svg><use href="#layers"/></svg>资源替换<span id="count"></span></button>
 </aside>
 <button id="play" disabled>开始练习 <svg viewBox="0 0 24 24"><path d="M2 12h18m-8-8 8 8-8 8"/></svg></button>
@@ -35,8 +38,15 @@
 <div id="help"><h3>操作说明</h3>
 <dl><dt>选择地图 · 开始练习</dt><dd>↑ ↓ · 回车</dd><dt>移动 · 跳跃</dt><dd id="moveHint">W A S D · 空格</dd><dt>捕获鼠标 · 攻击</dt><dd id="attackHint">点击画面 · 左键</dd><dt>切换视角</dt><dd>V</dd><dt>换弹</dt><dd id="reloadHint">R</dd><dt>游戏设置 · 返回大厅</dt><dd>Esc · ⌘ L</dd><dt>刷新列表 · 重新进入地图</dt><dd>⌘ R</dd></dl>
 </div>
+<div id="wardrobe" hidden>
+<h3>人物皮肤 <span id="skinCount"></span></h3>
+<div id="skinList" role="group" aria-label="人物皮肤列表"></div>
+<p id="skinStatus" role="status" hidden></p>
+<p class="skinHelp">点击皮肤即可选用，下次进入练习时生效。把女装 ZIP、兼容的 MRS 或含 ELU 和贴图的文件夹放入 Skins，每套单独存放。</p>
+<div class="skinTools"><button id="skinOpen"><svg><use href="#folder"/></svg>打开 Skins 文件夹</button><button id="skinRefresh"><svg><use href="#sync"/></svg>刷新</button></div>
+</div>
 <div id="resources"><h3>外部资源</h3>
 <label><input id="toggle" type="checkbox"> 使用外部模型、界面和音频等替换文件</label>
-<p>将兼容的 .mrs 地图包放入 Maps 文件夹，回到大厅点刷新。可放入同名的 .jpg 或 .png 预览图。地图单独选择，不受此开关影响。</p>
+<p>将兼容的 .mrs 地图包放入 Maps 文件夹，回到大厅点刷新。可放入同名的 .jpg 或 .png 预览图。地图与人物皮肤单独选择，不受此开关影响。</p>
 <p id="summary"></p><ul id="issues"></ul></div></dialog>
 </body></html>

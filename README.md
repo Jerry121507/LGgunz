@@ -1,29 +1,49 @@
-# LGgunz
+# LGgunz 1.15.2
 
-macOS 离线单人练习版 1.10。包含原生大厅、Town 资源、客户端源码和对应的 WebAssembly 构建文件。
+macOS 和 Windows 共用的离线单人练习版。仓库包含游戏源码、预编译的 WebAssembly 客户端、Town 和 Thunderstruck 地图，以及 R-99 替换资源和两套人物皮肤。
 
-## 在 Mac 上运行
+## Windows x64
 
-使用 Apple Silicon Mac、macOS 14 或更高版本。需安装 Xcode 命令行工具和 Python 3。在仓库根目录执行以下命令。
+1. 下载或克隆整个仓库。下载 ZIP 后先完整解压。
+2. 双击根目录的 `Start GunZ Windows.cmd`，保留启动器窗口。已附 Python 嵌入运行环境。
+3. 在 Edge 或 Chrome 中选地图并点击“开始练习”。进入游戏后点击画面捕获鼠标。
+
+如果浏览器没有自动打开，把启动器显示的本机地址复制到浏览器。更多操作见 [Windows 启动说明](./Windows%20启动说明.txt)。
+
+## Apple Silicon Mac
+
+使用 macOS 14 或更高版本、Xcode 命令行工具和 Python 3。在仓库根目录运行以下命令。
 
 ```sh
 bash MacApp/build.sh
 open GunZ.app
 ```
 
-首次打包直接使用仓库中的客户端文件和 Town.data。进入大厅后按回车开始练习。游戏中按 B 选枪，按 V 切换视角，按 Esc 打开设置，按 ⌘L 返回大厅。更多操作见[本地运行说明](./本地运行说明.txt)。
+首次打包直接使用仓库中的客户端和 Town.data。请将生成的 GunZ.app 保留在仓库根目录，以便加载同级地图、皮肤和外部资源。详见 [Mac 本地运行说明](./本地运行说明.txt)。
 
-## 开发
+## 开始练习
 
-- Swift 外壳、界面、设置和选枪面板位于 [MacApp](./MacApp)。修改后退出应用并重新打包。
-- C++ 客户端位于 [whiplash-gunz/src](./whiplash-gunz/src)。修改后需配置 Emscripten 和 CMake，运行下列命令。提交新的构建时请一并更新 hash_manifest.json 和其中引用的文件。
-- Maps、Model、Interface 和 Sound/BGM 用于本机扩展。个人设置、导入的壁纸、历史备份和编译缓存仅保存在本机。
+- 按 V 切换第一、第三人称。在“设置 → 视角”调整持枪位置和倾斜角度。第一人称隐藏本人的开火烟雾、枪口火光和抛壳。
+- 进入 Thunderstruck 后，练习 Bot 会随机移动。按 Esc 打开设置，选择“控制台”，输入 `bot here` 召回，或用 `bot speed 0` 暂停。输入 `help` 查看指令。
+- `size 1.2` 改变玩家大小，`speed 1.5` 调整地速，`ammo on` 开启无限子弹，`reset` 恢复练习参数。指令仅在本次练习中生效。
+- 在大厅“资源替换”中切换 R-99 等替换内容。人物皮肤可单独选择。可从设置返回大厅，也可在 Mac 按 ⌘L、Windows 按 F3。
+
+## 一次构建，两端使用
+
+游戏核心位于 [whiplash-gunz/src](./whiplash-gunz/src)。在开发环境配置好 Emscripten 和 CMake 后，修改 C++ 只需构建一次 WebAssembly。随后重新打包 Mac 应用，Windows 启动器会在启动时读取同一份构建清单。
 
 ```sh
 (cd whiplash-gunz && bash build-wasm-client.sh release)
 bash MacApp/build.sh
 ```
 
+- [MacApp](./MacApp) 中的大厅和设置页面由两端共用。原生窗口和系统接口分别由 Swift 和 [Windows 启动器](./Windows) 处理。
+- 提交游戏构建时同步更新 `whiplash-gunz/build-release` 内的 HTML、`hash_manifest.json` 和清单引用的文件。带新哈希的文件可能需要用 `git add -f` 加入版本控制。
+- 在 Mac 上双击 `Export GunZ Windows.command` 可以打包当前 Windows 版本。导出前检查 Maps 和 Skins 文件夹，导出工具也会包含其中未被 Git 跟踪的本地资源。
+- 两台电脑分别使用独立副本时，需同步仓库或重新传输导出包。设置、壁纸及历史备份均留在本机。
+
 ## 来源
 
-客户端基于 [LostMyCode/whiplash-gunz](https://codeberg.org/LostMyCode/whiplash-gunz) 的 `b22cb87ab09bc0fe15743ad0e04851a04b9856f2` 和本地修改。上游[许可证](./whiplash-gunz/LICENSE)保留在源码目录。游戏资源仅供私人离线使用，未附带再分发授权。
+客户端基于 [LostMyCode/whiplash-gunz](https://codeberg.org/LostMyCode/whiplash-gunz) 的 `b22cb87ab09bc0fe15743ad0e04851a04b9856f2` 和本地修改。保留了[上游许可证](./whiplash-gunz/LICENSE)及 [Python 许可证](./Windows/runtime/LICENSE.txt)。
+
+Thunderstruck 原地图由 Till Merker 制作。R-99 外观改自 NAJWAN_ID 的 [Apex Legend R99](https://sketchfab.com/3d-models/apex-legend-r99-6baf5164fb4547fab3bf93fe2489b005)，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，已转换模型格式、调整比例与枪口位置、烘焙材质并生成剪影图标。各项游戏资源的权利归原权利人所有。

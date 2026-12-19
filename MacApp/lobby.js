@@ -32,6 +32,7 @@ window.populate = data=>{
     const last=catalog?.maps[selected];
     const previous=last && data.maps.findIndex(m=>m.name===last.name && m.external===last.external);
     catalog=data;
+    renderSkins();
     $('total').textContent=pad(data.maps.length);
     $('maps').replaceChildren();
     data.maps.forEach((map,index)=>{
@@ -54,7 +55,7 @@ window.populate = data=>{
     $('files').classList.toggle('warn',data.problems.length>0);
     choose(previous>=0?previous:data.selection);
     $('play').disabled=false;
-    notify(data.message || (data.problems.length?'已跳过 '+data.problems.length+' 个文件，点「资源替换」查看详情':last?'地图列表已更新':''),Boolean(data.message || data.problems.length));
+    notify(data.message || (data.problems.length?'已跳过 '+data.problems.length+' 个文件，点「资源替换」查看详情':last&&!$('dialog').open?'地图和皮肤已刷新':''),Boolean(data.message || data.problems.length));
 };
 $('play').onclick=()=>{$('play').disabled=true;send('play:'+selected)};
 $('open').onclick=()=>send('maps');
@@ -64,10 +65,52 @@ $('toggle').onchange=()=>{
     updateCount();
     send($('toggle').checked?'overrides:on':'overrides:off');
 };
-for(const id of ['guide','files']) $(id).onclick=()=>{
+function renderSkins(){
+    const list=$('skinList');
+    const chosen=catalog.skins[catalog.skinIndex];
+    $('skinName').textContent=chosen.name;
+    $('skin').title='人物皮肤 · '+chosen.name;
+    $('skinCount').textContent=pad(catalog.skins.length);
+    $('skinStatus').hidden=true;
+    list.replaceChildren();
+    catalog.skins.forEach((skin,i)=>{
+        const b=document.createElement('button');
+        b.innerHTML='<svg><use href="#'+(i?'shirt':'person')+'"/></svg><strong></strong><small></small><svg class="check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></svg>';
+        b.querySelector('strong').textContent=skin.name;
+        b.querySelector('small').textContent=skin.kind;
+        b.title=skin.name;
+        b.setAttribute('aria-pressed',String(i===catalog.skinIndex));
+        b.onclick=()=>{
+            $('skinStatus').textContent='正在检查皮肤…';
+            $('skinStatus').hidden=false;
+            send('skin:'+i);
+        };
+        list.append(b);
+    });
+}
+window.skinRejected=message=>{
+    $('skinStatus').textContent=message;
+    $('skinStatus').hidden=false;
+};
+window.skinSelected=i=>{
+    catalog.skinIndex=i;
+    $('dialog').close();
+    renderSkins();
+    notify('已选择 · '+catalog.skins[i].name);
+    $('play').focus({preventScroll:true});
+};
+window.refreshWardrobe=()=>{if(catalog && !window.optionsOpen && !$('play').disabled) send('refresh')};
+$('skinOpen').onclick=()=>send('skins');
+$('skinRefresh').onclick=()=>send('refresh');
+for(const id of ['guide','files','skin']) $(id).onclick=()=>{
     $('help').hidden=id!=='guide';
     $('resources').hidden=id!=='files';
+    $('wardrobe').hidden=id!=='skin';
     $('dialog').showModal();
+    if(id==='skin'){
+        $('skinStatus').hidden=true;
+        $('skinList').children[catalog.skinIndex]?.focus();
+    }
 };
 $('dialog').onclick=e=>{if(e.target===$('dialog')) $('dialog').close()};
 document.addEventListener('keydown',e=>{

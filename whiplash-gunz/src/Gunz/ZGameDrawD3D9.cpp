@@ -86,10 +86,8 @@ static void DrawLocalHands(ZGame& game)
     dev->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
     dev->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.f, 0);
     RSetProjection(FixedFOV(fov * PI_FLOAT / 180.f), 2.f, 1000.f);
-    // Apply the same clip-space translation to every gun and hand vertex.
-    // The offset is multiplied by w, so near and far points move equally.
-    RProjection *= TranslationMatrix({LocalHands::offsetX, LocalHands::offsetY, 0.f});
-    RSetTransform(D3DTS_PROJECTION, RProjection);
+    // Frame the original pose first. The hand pass aligns the view to the
+    // resolved weapon socket without shifting the projection center.
     RSetCamera(origin, origin + Normalized(look)*100.f, vertical);
     player->Draw_SetLight(player->GetPosition());
     LocalHands::owner = body;

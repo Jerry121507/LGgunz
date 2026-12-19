@@ -556,8 +556,15 @@ struct ArmPose
         const auto elbow = GetTransPos(bip[left ? eq_parts_pos_info_LForeArm : eq_parts_pos_info_RForeArm]);
         const auto shoulder = GetTransPos(bip[left ? eq_parts_pos_info_LUpperArm : eq_parts_pos_info_RUpperArm]);
         const float side = left ? 1.f : -1.f;
-        forearm = align(elbow - wrist, {side*.32f, -.79f, .52f}, wrist, wrist);
-        upper = align(shoulder - elbow, {side*.4f, -.65f, .64f}, elbow, Transform(elbow, forearm));
+        // A canted wrist still needs the elbow below the camera. Compensate
+        // in rig space (+X is screen left), leaving the weapon and hand fixed.
+        const float angle = LocalHands::rollRadians;
+        const float c = cosf(angle), s = sinf(angle);
+        const auto armDirection = [=](float x, float y, float z) {
+            return v3{x*c + y*s, y*c - x*s, z + .22f*fabsf(s)};
+        };
+        forearm = align(elbow - wrist, armDirection(side*.32f, -.79f, .52f), wrist, wrist);
+        upper = align(shoulder - elbow, armDirection(side*.4f, -.65f, .64f), elbow, Transform(elbow, forearm));
     }
 };
 

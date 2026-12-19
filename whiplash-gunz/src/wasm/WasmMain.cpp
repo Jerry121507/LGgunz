@@ -51,8 +51,6 @@
 #include "MClient.h"
 #include "AssetLoader.h"
 
-static bool localPractice = false;
-
 extern "C" {
     // Forward declaration for the C++ function that will be called from JS
     // Forward declaration for the C++ function that will be called from JS
@@ -627,7 +625,6 @@ void WasmMainLoop() {
 
             // Enter the existing standalone test after releasing the startup screen.
             const bool local = EM_ASM_INT({ return new URLSearchParams(location.search).get('server_mode') === 'local' ? 1 : 0; });
-            localPractice = local;
             if (local) {
                 char command[64];
                 snprintf(command, sizeof(command), "game \"%s\"", localName);
@@ -2140,31 +2137,6 @@ EM_JS(void, LocalBinding, (const char* action, char* dest), {
     stringToUTF8(code, dest, 32);
 });
 
-// The offline armory selects one of the character's existing slots. Never
-// create a new item or refill its ammunition when reopening the menu.
-extern "C" EMSCRIPTEN_KEEPALIVE int WasmLocalMachineGun(int equip) {
-    auto* player = g_pGame ? g_pGame->m_pMyCharacter : nullptr;
-    auto* ui = ZApplication::GetGameInterface();
-    if (!localPractice || !ui || !player || player->IsDead()) return 0;
-    auto* items = player->GetItems();
-    for (auto slot : {MMCIP_PRIMARY, MMCIP_SECONDARY}) {
-        auto* item = items->GetItem(slot);
-        if (!item || item->IsEmpty()) continue;
-        const auto* desc = item->GetDesc();
-        if (!desc || desc->m_nWeaponType != MWT_MACHINEGUN) continue;
-        if (equip && items->GetSelectedWeaponParts() != slot)
-            ui->ChangeWeapon(slot == MMCIP_PRIMARY ? ZCWT_PRIMARY : ZCWT_SECONDARY);
-        const bool active = items->GetSelectedWeaponParts() == slot;
-        EM_ASM({
-            if (window['gzMachineGun'])
-                window['gzMachineGun'](UTF8ToString($0), $1, $2, $3, $4, $5, $6, $7);
-        }, desc->m_szName, desc->m_nDamage, desc->m_nDelay, desc->m_nMagazine,
-           item->GetBulletAMagazine(), item->GetBullet(), int(active), int(slot == MMCIP_PRIMARY));
-        return active ? 2 : 1;
-    }
-    return 0;
-}
-
 extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite) {
     if (level < 0 || level > LocalMap::WhiteShaded) level = LocalMap::Original;
     LocalMap::selected = level == LocalMap::WhiteShaded && !shadeWhite
@@ -2172,8 +2144,9 @@ extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite) {
 }
 
 // Use the original 4:3 reference angle. GetFOV adapts it to the viewport.
-extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, int gunX, int gunY, int hideHands) {
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, int gunX, int gunY, int hideHands, int gunRoll) {
     LocalHands::showHands = !hideHands;
+    LocalHands::rollRadians = std::clamp(gunRoll, -90, 90) * (PI_FLOAT / 180.f);
     // Slider units are percentages of the viewport, converted to clip space.
     LocalHands::offsetX = std::clamp(gunX, -20, 20) * 0.02f;
     LocalHands::offsetY = std::clamp(gunY, -15, 15) * 0.02f;

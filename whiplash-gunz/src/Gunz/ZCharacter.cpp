@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/Practice.h"
+#endif
 #include "ZApplication.h"
 #include "ZGame.h"
 #include "ZCharacter.h"
@@ -800,6 +803,14 @@ void ZCharacter::OnDraw()
 	auto ZCharacterDrawLight = MBeginProfile("ZCharacter::Draw::Light");
 
 	Draw_SetLight(m_Position);
+#ifdef __EMSCRIPTEN__
+    if (this==Practice::target) {
+        // This practice actor has no gun light. Keep the local outfit readable
+        // even in external maps that have no usable character lights.
+        m_pVMesh->SetLight(0,nullptr,false);
+        RGetDevice()->SetRenderState(D3DRS_LIGHTING,FALSE);
+    }
+#endif
 
 	MEndProfile(ZCharacterDrawLight);
 
@@ -1020,7 +1031,15 @@ void ZCharacter::UpdateSpeed()
 		speed_upper = 4.8f * 1.2f;
 	}
 
-	m_pVMesh->SetSpeed(speed,speed);
+	#ifdef __EMSCRIPTEN__
+    if ((this==Practice::target || this==Practice::player) &&
+        (m_AniState_Lower==ZC_STATE_LOWER_RUN_FORWARD || m_AniState_Lower==ZC_STATE_LOWER_RUN_BACK)) {
+        const float rate = this==Practice::target ? Magnitude(GetVelocity())/400.f : Practice::speed;
+        m_pVMesh->SetSpeed(speed*std::clamp(rate/GetScale(),.2f,3.f),speed);
+        return;
+    }
+#endif
+    m_pVMesh->SetSpeed(speed,speed);
 }
 
 void ZCharacter::OnUpdate(float fDelta)
@@ -1192,7 +1211,10 @@ float ZCharacter::GetMoveSpeedRatio()
 	if(pMItemDesc)
 		fRatio = pMItemDesc->m_nLimitSpeed/100.f;
 
-	return m_pModule_Movable->GetMoveSpeedRatio()*fRatio;
+	#ifdef __EMSCRIPTEN__
+    if (this==Practice::player && m_bLand) fRatio*=Practice::speed;
+#endif
+    return m_pModule_Movable->GetMoveSpeedRatio()*fRatio;
 }
 
 void ZCharacter::UpdateVelocity(float fDelta)
@@ -1221,7 +1243,12 @@ void ZCharacter::UpdateVelocity(float fDelta)
 		// 최대값을 비율로 제어한다.
 		float run_speed = RUN_SPEED * fRatio;
 		float back_speed = BACK_SPEED * fRatio;
-		float stop_formax_speed = STOP_FORMAX_SPEED * (1/fRatio);  
+		float stop_formax_speed = STOP_FORMAX_SPEED * (1/fRatio);
+#ifdef __EMSCRIPTEN__
+        // Keep braking independent of the console multiplier. Below ACCEL_SPEED
+        // normal running would keep accelerating up to the sprint cap.
+        if (this==Practice::player) stop_formax_speed *= Practice::speed;
+#endif
 
 		if(DotProduct(forward,dir)>cosf(10.f*PI_FLOAT /180.f))
 		{
@@ -2125,8 +2152,12 @@ void ZCharacter::InitMesh()
 		strcpy_safe(szMeshName, "herowoman1");
 	}
 	pMesh = ZGetMeshMgr()->Get(szMeshName);
+#ifdef __EMSCRIPTEN__
+    if(this==Practice::target)
+        if(auto* skin=ZGetMeshMgr()->Get("local_target")) pMesh=skin;
+#endif
 
-	if(!pMesh) {
+    if(!pMesh) {
 		mlog("AddCharacter 원하는 모델을 찾을수 없음\n");
 	}
 
@@ -2343,6 +2374,12 @@ void ZCharacter::InitMeshParts()
 		}
 		
 		ChangeCharFace(m_pVMesh, m_Property.nSex, m_Property.nFace);
+#ifdef __EMSCRIPTEN__
+        if(this==Practice::target){
+            m_pVMesh->SetBaseParts(eq_parts_head);
+            m_pVMesh->SetBaseParts(eq_parts_face);
+        }
+#endif
 
 	}
 

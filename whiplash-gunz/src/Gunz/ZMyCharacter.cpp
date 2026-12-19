@@ -1614,6 +1614,29 @@ void ZMyCharacter::OnUpdate(float fDelta)
 
 	UpdateVelocity(fDelta);
 
+#ifdef __EMSCRIPTEN__
+	// Thunderstruck's offline lift is located by its local_launch_east dummy.
+	// Keep the impulse local to the pad so movement elsewhere remains unchanged.
+	if (!IsDead() && !m_bWallHang && !m_bWallJump && GetVelocity().z <= 0.f &&
+		ZGetGameClient() && !_stricmp(ZGetGameClient()->GetMatchStageSetting()->GetMapName(), "Thunderstruck"))
+	{
+		auto* world = ZGetGame()->GetWorld();
+		auto* bsp = world ? world->GetBsp() : nullptr;
+		if (bsp) for (const auto& marker : *bsp->GetDummyList())
+		{
+			if (marker.Name != "local_launch_east") continue;
+			const auto d = m_Position - marker.Position;
+			if (d.z < -25.f || d.z > 65.f || d.x*d.x + d.y*d.y > 125.f*125.f) continue;
+			SetVelocity(320.f, -d.y, 2280.f);
+			m_bLand = false;
+			m_bJumpQueued = false;
+			m_fJump2Time = g_pGame->GetTime();
+			break;
+		}
+	}
+#endif
+
+
 	fDelta = min(fDelta, 1.f);
 
 	if (IsDead() && ((m_bLand && m_bPlayDone))) {

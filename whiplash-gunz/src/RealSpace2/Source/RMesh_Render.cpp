@@ -94,6 +94,64 @@ bool RMesh::CalcParts(RMeshNode* pPartsMeshNode,RMeshNode* pMeshNode,bool NoPart
 #define _SORT_ALPHA_NODE_TABLE	100
 #define _SORT_LAST_NODE_TABLE	100
 
+#ifdef __EMSCRIPTEN__
+// Use the same socket as RenderWeaponSub, before drawing any sleeves or hands.
+static void AimLocalHands(RMesh& mesh, RVisualMesh& body, const rmatrix& world)
+{
+    int socket = -1, other = -1;
+    bool dual = false, draw = true;
+    body.GetMotionInfo(socket, other, dual, draw);
+
+    // Keep the resting grip in model space so reload/equip can animate freely.
+    static const RMesh* rig = nullptr;
+    static int held = -1;
+    static rmatrix rest;
+    if (!mesh.m_pAniSet[1]) {
+        for (auto* node : mesh.m_list) {
+            if (node->m_isWeaponMesh && node->m_PartsType == socket && node->m_pAnimationNode) {
+                rig = &mesh;
+                held = socket;
+                rest = node->m_mat_result;
+                break;
+            }
+        }
+    }
+
+    auto direction = Normalized(RCameraDirection);
+    auto pivot = RCameraPosition + direction * 45.f;
+    if (rig == &mesh && held == socket) {
+        auto mount = rest;
+        if (body.m_isScale) mount *= body.m_ScaleMat;
+        mount *= world;
+        // GunZ long guns point along local -Z. Ignore missing or reversed sockets.
+        const auto axis = Normalized(v3{-mount._31, -mount._32, -mount._33});
+        if (DotProduct(direction, axis) > 0.8f) {
+            direction = axis;
+            pivot = GetTransPos(mount);
+        }
+    }
+
+    // Preserve the grip's original screen position plus the slider percentages.
+    // Moving the eye sideways leaves the barrel's vanishing point at screen center.
+    auto grip = TransformCoord(pivot, RView);
+    grip.x += LocalHands::offsetX * grip.z / RProjection._11;
+    grip.y += LocalHands::offsetY * grip.z / RProjection._22;
+    auto right = Normalized(CrossProduct(RCameraUp, direction));
+    auto up = CrossProduct(direction, right);
+    // Roll the local camera about the barrel, then solve for the same grip
+    // coordinates in the rolled frame. Positive angles cant the gun right.
+    if (LocalHands::rollRadians != 0.f) {
+        const float angle = LocalHands::rollRadians;
+        RCameraUp = up * cosf(angle) - right * sinf(angle);
+        right = Normalized(CrossProduct(RCameraUp, direction));
+        up = CrossProduct(direction, right);
+    }
+    RCameraPosition = pivot - (right * grip.x + up * grip.y + direction * grip.z);
+    RCameraDirection = direction;
+    RUpdateCamera();
+}
+#endif
+
 void RMesh::RenderSub(const rmatrix& world_mat, bool NoPartsChange)
 {
 	__BP(198, "RMesh::RenderSub");
@@ -108,6 +166,10 @@ void RMesh::RenderSub(const rmatrix& world_mat, bool NoPartsChange)
 
 	__BP(202, "RMesh::RenderSub::RenderFrame");
 	RenderFrame();
+#ifdef __EMSCRIPTEN__
+    if (m_pVisualMesh && LocalHands::owner == m_pVisualMesh)
+        AimLocalHands(*this, *m_pVisualMesh, world_mat);
+#endif
 	__EP(202);
 
 	__BP(199, "RMesh::RenderSub::State b");

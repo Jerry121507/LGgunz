@@ -1,4 +1,7 @@
 #include "stdafx.h"
+#ifdef __EMSCRIPTEN__
+#include "../wasm/Practice.h"
+#endif
 #include <cfloat>
 
 #include "ZGame.h"
@@ -537,6 +540,10 @@ bool ZGame::Create(MZFileSystem *pfs, ZLoadingProgress *pLoading )
 
 void ZGame::Destroy()
 {
+#ifdef __EMSCRIPTEN__
+    Practice::player=Practice::target=nullptr;
+    Practice::unlimited=false;
+#endif
 	if (IsReplay())
 	{
 		MSetMatchItemDescMgr(&MMatchItemDescMgr::DefaultInstance);
@@ -2038,6 +2045,17 @@ void ZGame::OnDamage(const MUID& uid, const MUID& tuid,int damage)
 {
 }
 
+// Only suppress effects attached to the local first-person weapon.
+// World impacts, projectiles, sound and the third-person model stay intact.
+static bool HideLocalMuzzleEffects(const ZObject* shooter)
+{
+#ifdef __EMSCRIPTEN__
+	return shooter && shooter == Practice::player && ZGetCamera() && ZGetCamera()->IsFirstPerson();
+#else
+	return false;
+#endif
+}
+
 void ZGame::OnPeerShotSp(const MUID& uid, float fShotTime, const rvector& pos, const rvector& dir,
 	int type, MMatchCharItemParts sel_type)
 {
@@ -2102,7 +2120,7 @@ void ZGame::OnPeerShotSp(const MUID& uid, float fShotTime, const rvector& pos, c
 
 	case ZC_WEAPON_SP_ROCKET: {
 			m_WeaponManager.AddRocket(pos,dir,pOwnerCharacter);
-			if(Z_VIDEO_DYNAMICLIGHT)
+			if(Z_VIDEO_DYNAMICLIGHT && !HideLocalMuzzleEffects(pOwnerCharacter))
 				ZGetStencilLight()->AddLightSource( pos, 2.0f, 100 );
 		}break;
 
@@ -2145,7 +2163,7 @@ void ZGame::OnPeerShotSp(const MUID& uid, float fShotTime, const rvector& pos, c
 
 	ZApplication::GetSoundEngine()->PlaySEFire(pItem->GetDesc(), pos.x, pos.y, pos.z, (pOwnerCharacter==m_pMyCharacter));
 
-	if( dLight )
+	if( dLight && !HideLocalMuzzleEffects(pOwnerCharacter) )
 	{
 		if( ZGetConfiguration()->GetVideo()->bDynamicLight && pOwnerCharacter != NULL )	{
 			pOwnerCharacter->SetLight(CharacterLight::Cannon);
@@ -2966,7 +2984,8 @@ void ZGame::OnPeerShot_Range(MMatchCharItemParts sel_type, ZObject* pOwner, floa
 		}
 	}
 
-	bool bDrawFireEffects = isInViewFrustum(pos, 100.f, RGetViewFrustum());
+	const bool hideMuzzle = HideLocalMuzzleEffects(pOwner);
+	const bool bDrawFireEffects = isInViewFrustum(pos, 100.f, RGetViewFrustum());
 
 	if (!isInViewFrustum(pos, Info.HitPos, RGetViewFrustum()) &&
 		!bDrawFireEffects) return;
@@ -2998,12 +3017,12 @@ void ZGame::OnPeerShot_Range(MMatchCharItemParts sel_type, ZObject* pOwner, floa
 		if (Info.BulletMark == false) Info.BulletMarkNormal = -pdir;
 
 		ZGetEffectManager()->AddShotEffect(v, size, Info.HitPos, Info.BulletMarkNormal,
-			Info.TargetType, wtype, CharOwner, bDrawFireEffects, bDrawTargetEffects);
+			Info.TargetType, wtype, CharOwner, bDrawFireEffects && !hideMuzzle, bDrawTargetEffects);
 	}
 
 	GetWorld()->GetFlags()->CheckSpearing(pos, Info.HitPos, BULLET_SPEAR_EMBLEM_POWER);
 
-	if (Z_VIDEO_DYNAMICLIGHT)
+	if (Z_VIDEO_DYNAMICLIGHT && !hideMuzzle)
 	{
 		if (CharOwner)
 		{
@@ -3138,7 +3157,7 @@ void ZGame::OnPeerShot_Shotgun(ZItem *pItem, ZCharacter* pOwnerCharacter, float 
 		EXPAND_VECTOR(pos),
 		pOwnerCharacter == m_pMyCharacter);
 
-	if (!pOwnerCharacter->IsRendered()) return;
+	if (!pOwnerCharacter->IsRendered() || HideLocalMuzzleEffects(pOwnerCharacter)) return;
 
 	rvector v[6];
 
@@ -3188,9 +3207,15 @@ void ZGame::OnPeerShot(const MUID& uid, float fShotTime, rvector& pos, rvector& 
 
 			if (!pItem->Shot()) return;
 
-			if (pItem->GetBulletAMagazine() < nAMagazine)
-				pChecker->RenewCheck((BYTE*)pItem->GetAMagazinePointer(), sizeof(int));
-			else
+			if (pItem->GetBulletAMagazine() < nAMagazine) {
+#ifdef __EMSCRIPTEN__
+                if(Practice::unlimited && Practice::player==pOwnerCharacter &&
+                   (sel_type==MMCIP_PRIMARY || sel_type==MMCIP_SECONDARY))
+                    pItem->SetBulletAMagazine(nAMagazine);
+#endif
+                pChecker->RenewCheck((BYTE*)pItem->GetAMagazinePointer(), sizeof(int));
+            }
+            else
 				if(sel_type != MMCIP_MELEE)
 					pChecker->BringError();
 		}
@@ -3221,6 +3246,7 @@ void ZGame::OnPeerShot(const MUID& uid, float fShotTime, rvector& pos, rvector& 
 	}
 
 	OnPeerShot_Range(sel_type, pOwnerCharacter, fShotTime, pos, to, seed);
+	if (HideLocalMuzzleEffects(pOwnerCharacter)) return;
 
 	rvector position;
 	pOwnerCharacter->GetWeaponTypePos( weapon_dummy_muzzle_flash , &position );

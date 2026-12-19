@@ -13,6 +13,8 @@ let settingsKey = "offline.settings.v1"
 let fullscreenKey = "offline.fullscreen"
 let lobby = URL(string:"gunzlocal://town/Lobby.html")!
 struct Catalog: Encodable {
+    let skins: [LocalSkin]
+    let skinIndex: Int
     let maps: [LocalMap]
     let problems, overrides: [String]
     let selection: Int
@@ -24,6 +26,8 @@ struct Catalog: Encodable {
     let dir = Bundle.main.resourceURL!
     var db:OpaquePointer?
     let library = Library()
+    var skinData: Data?
+    var practiceSkin: Data?
     var rateAvailable = true
     var onFailure: ((String)->Void)?
     var assets: [String:Int] = [:]
@@ -57,7 +61,11 @@ struct Catalog: Encodable {
             return try Data(contentsOf:file)
         }
         let key = String(path.dropFirst(11))
+        if key == Skins.key, let skinData = practiceSkin ?? skinData {log("SKIN " + key); return skinData}
         if let data = try library.external(key) {log("EXTERNAL \(key)");return data}
+        return try original(key)
+    }
+    func original(_ key: String) throws -> Data {
         try openDatabase()
         var stmt:OpaquePointer?
         guard sqlite3_prepare_v2(db,"SELECT content,sha256 FROM files WHERE path=?",-1,&stmt,nil)==SQLITE_OK else { throw URLError(.cannotOpenFile) }
@@ -102,6 +110,11 @@ struct Catalog: Encodable {
     private var hideCursor = false
     private var swallowEscape = false
     var playing = false
+    func toggleConsole() {
+        let resume = captured
+        releaseMouse()
+        gameView?.evaluateJavaScript("window.togglePractice?.(\(resume))")
+    }
     func toggleOptions() {
         let resume = captured
         releaseMouse()
@@ -148,6 +161,14 @@ struct Catalog: Encodable {
         super.resignKey()
     }
     override func sendEvent(_ event:NSEvent) {
+        if playing && (event.type == .keyDown || event.type == .keyUp) &&
+           event.keyCode==120 &&
+           event.modifierFlags.intersection([.command,.control,.option]).isEmpty {
+            if event.type == .keyDown && !event.isARepeat {
+                toggleConsole()
+            }
+            return
+        }
         if event.type == .keyDown && event.keyCode==53 && (playing || swallowEscape) {
             if !swallowEscape && !event.isARepeat {toggleOptions()}
             swallowEscape=true
@@ -184,6 +205,58 @@ struct Catalog: Encodable {
     var currentURL = lobby
     var selected: LocalMap?
     var useOverrides = true
+    lazy var wardrobe = Skins(root:source.library.root)
+    var skins = [LocalSkin.original]
+    var skinIndex = 0
+    var skinID = preferences.string(forKey:"offline.skin") ?? ""
+    func selectSkin(_ index:Int) throws {
+        guard skins.indices.contains(index) else { throw SkinError("请刷新人物列表") }
+        let skin = skins[index]
+        let bytes = try wardrobe.load(skin,original:source.original)
+        source.skinData = bytes
+        skinIndex = index
+        skinID = skin.id
+        preferences.set(skinID, forKey:"offline.skin")
+        log("SELECTED " + skin.name)
+    }
+    func scanSkins() {
+        do {skins = try wardrobe.list()}
+        catch {skins = [.original]; notice = "无法读取 Skins 文件夹"}
+        if let index = skins.firstIndex(where:{$0.id == skinID}) {
+            skinIndex = index
+        } else {
+            if !skinID.isEmpty { notice = "找不到上次选择的皮肤，已切回原版。"}
+            try? selectSkin(0)
+        }
+        source.skinData = nil
+    }
+    func chooseSkin(_ index:Int) {
+        do {
+            try selectSkin(index)
+            view.evaluateJavaScript("window.skinSelected(\(index))") { _,error in
+                guard checkInstall else {return}
+                if error != nil || ProcessInfo.processInfo.environment["GUNZ_TEST_REJECT"] != nil {exit(4)}
+                self.view.evaluateJavaScript("!document.getElementById('dialog').open && document.getElementById('skinName').textContent === catalog.skins[\(index)].name") { ok,_ in
+                    guard ok as? Bool == true else {exit(4)}
+                    self.view.evaluateJavaScript("document.getElementById('play').click()")
+                }
+            }
+        } catch {
+            let text = (error as? SkinError)?.message ?? "文件读取失败，请刷新后重试"
+            view.callAsyncJavaScript("window.skinRejected(message)",arguments:["message":text],in:nil,in:.page) { _ in
+                guard checkInstall else {return}
+                log("REJECTED " + text)
+                self.view.evaluateJavaScript("document.getElementById('dialog').open && !document.getElementById('skinStatus').hidden") { ok,_ in
+                    exit(ok as? Bool == true && ProcessInfo.processInfo.environment["GUNZ_TEST_REJECT"] != nil ? 0 : 4)
+                }
+            }
+        }
+    }
+    func applicationDidBecomeActive(_ notification:Notification) {
+        if currentURL == lobby, view?.url == lobby, !view.isLoading {
+            view.evaluateJavaScript("window.refreshWardrobe?.()")
+        }
+    }
     var notice = ""
     var watchdog: DispatchWorkItem?
     var tested = false
@@ -193,6 +266,7 @@ struct Catalog: Encodable {
         let main=NSMenu()
         let item=NSMenuItem(); bar.addItem(item); item.submenu=main
         main.addItem(withTitle:"游戏设置…",action:#selector(options),keyEquivalent:",").target=self
+        main.addItem(withTitle:"练习控制台",action:#selector(console),keyEquivalent:"k").target=self
         main.addItem(withTitle:"返回大厅", action:#selector(showLobby), keyEquivalent:"l").target=self
         main.addItem(withTitle:"打开地图文件夹", action:#selector(openMaps), keyEquivalent:"o").target=self
         main.addItem(withTitle:"刷新大厅或重新进入地图", action:#selector(reloadGame), keyEquivalent:"r").target=self
@@ -247,6 +321,7 @@ struct Catalog: Encodable {
             window.toggleFullScreen(nil)
         }
     }
+    @objc func console() { window.toggleConsole() }
     @objc func options() { window.toggleOptions() }
     func syncFullscreen() {
         let enabled = window.styleMask.contains(.fullScreen)
@@ -288,8 +363,9 @@ struct Catalog: Encodable {
         do {
             try source.openDatabase()
             library.scan(source.assets)
+            scanSkins()
             let index = library.maps.firstIndex(where:{$0.file == selected?.file}) ?? 0
-            let catalog = Catalog(maps:library.maps, problems:library.problems,
+            let catalog = Catalog(skins:skins,skinIndex:skinIndex,maps:library.maps, problems:library.problems,
                 overrides:library.overrides.keys.sorted(), selection:index, useOverrides:useOverrides, message:notice)
             let json = String(decoding:try JSONEncoder().encode(catalog),as:UTF8.self)
             notice = ""
@@ -299,17 +375,41 @@ struct Catalog: Encodable {
                 if let err {log(err.localizedDescription);exit(3)}
                 if self.tested {log("Standalone runtime ready. Lobby restored.");exit(0)}
                 let row = Int(ProcessInfo.processInfo.environment["GUNZ_TEST_ROW"] ?? "0") ?? 0
+                if let test = ProcessInfo.processInfo.environment["GUNZ_TEST_SKIN"], let id=Int(test) {
+                    self.view.evaluateJavaScript("document.getElementById('skin').click(); document.querySelectorAll('#skinList button')[\(id)].click()") { _,error in
+                        if let error { log(error.localizedDescription);exit(4) }
+                    }
+                    return
+                }
                 self.view.evaluateJavaScript("document.querySelectorAll('#maps button')[\(row)].click();document.getElementById('play').click()")
             }
         } catch {window.title="GunZ · 无法读取内置 Town.data"}
     }
-    func play(_ map:LocalMap) {
+    func play(_ map:LocalMap, openConsole:Bool = false) {
+        do {
+            if skinIndex != 0 && source.skinData == nil { try selectSkin(skinIndex) }
+        } catch {
+            notice = "无法加载「" + skins[skinIndex].name + "」：" + error.localizedDescription + "。已切回原版。"
+            try? selectSkin(0)
+            if checkInstall {log(notice);exit(3)}
+            if currentURL == lobby {refresh()} else {showLobby()}
+            return
+        }
+        source.practiceSkin = nil
+        if map.name.lowercased()=="thunderstruck",
+           let outfit=skins.first(where:{$0.id.lowercased()=="sasuke_drancer.zip"}) {
+            do {
+                source.practiceSkin=try wardrobe.withTarget(outfit,player:source.skinData,original:source.original)
+                log("TARGET " + outfit.name)
+            } catch { log("TARGET fallback " + error.localizedDescription) }
+        }
         selected = map
         source.library.select(map,useOverrides:useOverrides)
         ready = false
         var url=URLComponents(string:"gunzlocal://town/GunzWasm.html?server_mode=local")!
         url.queryItems!.append(URLQueryItem(name:"map",value:map.name))
-        window.title="GunZ · " + map.name + "     Esc 设置   ·   ⌘L 返回大厅"
+        if openConsole {url.queryItems!.append(URLQueryItem(name:"console",value:"1"))}
+        window.title="GunZ · " + map.name + "     Esc 设置与控制台   ·   ⌘L 返回大厅"
         navigate(url.url!)
         let timeout = DispatchWorkItem { [weak self] in
             if self?.ready == false { self?.fail("地图加载超时") }
@@ -320,7 +420,10 @@ struct Catalog: Encodable {
     func fail(_ reason:String) {
         guard currentURL != lobby else {return}
         if checkInstall {log("FAILED " + reason);exit(3)}
-        notice = reason + "。请检查地图包，或关闭资源替换后选择内置 Town。"
+        if skinIndex != 0 {
+            try? selectSkin(0)
+            notice = reason + "。已切回原版，请检查皮肤和地图包。"
+        } else {notice = reason + "。请检查地图包，或关闭资源替换后选择内置 Town。"}
         showLobby()
     }
     @objc func reloadGame() {
@@ -365,10 +468,18 @@ struct Catalog: Encodable {
             switch value {
             case "refresh": refresh()
             case "maps": openMaps()
+            case "skins":
+                try? FileManager.default.createDirectory(at:wardrobe.folder,withIntermediateDirectories:true)
+                NSWorkspace.shared.open(wardrobe.folder)
             case "root": NSWorkspace.shared.open(source.library.root)
             case "overrides:on": useOverrides=true
             case "overrides:off": useOverrides=false
             default:
+                if value.hasPrefix("skin:"), let i=Int(value.dropFirst(5)) { chooseSkin(i); return }
+                if value.hasPrefix("console:"), let i=Int(value.dropFirst(8)), source.library.maps.indices.contains(i) {
+                    play(source.library.maps[i],openConsole:true)
+                    return
+                }
                 if value.hasPrefix("play:"), let i=Int(value.dropFirst(5)), source.library.maps.indices.contains(i) {
                     play(source.library.maps[i])
                 }
@@ -385,7 +496,7 @@ struct Catalog: Encodable {
             ready = true
             if checkInstall {
                 DispatchQueue.main.asyncAfter(deadline:.now()+1.0) {
-                    self.view.evaluateJavaScript("document.getElementById('canvas').width > 0 && !document.getElementById('launch-overlay') && !!Module.HEAPU8 && !document.getElementById('status').textContent.includes('Exception')") { ok,error in
+                    self.view.evaluateJavaScript("typeof Module._WasmLocalMachineGun === 'undefined' && !document.querySelector('#gz-open-armory') && document.getElementById('canvas').width > 0 && !document.getElementById('launch-overlay') && !!Module.HEAPU8 && !document.getElementById('status').textContent.includes('Exception')") { ok,error in
                         guard ok as? Bool == true else {exit(3)}
                         self.tested = true
                         self.showLobby()

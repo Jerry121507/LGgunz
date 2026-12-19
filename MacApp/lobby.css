@@ -62,3 +62,23 @@ input{accent-color:var(--accent);width:1.2em;height:1.2em}
     aside{padding:0 .85em}
     header button{padding:.6em .8em}
 }
+#skin{width:100%;height:3.45em;font-size:.91em;flex:none;border-top:1px solid var(--line);white-space:nowrap;gap:.45em}
+#skinName{font-weight:600;overflow:hidden;text-overflow:ellipsis;margin-left:auto;color:var(--accent);max-width:51%}
+#skin .chev{width:1em;color:var(--muted)}
+#skinCount{font:normal .72em ui-monospace,Menlo,monospace;color:var(--muted);margin-left:.35em}
+#wardrobe h3{margin-bottom:1em}
+#skinList{overflow:auto;max-height:40vh;scrollbar-width:thin}
+#skinList button{width:100%;padding:1em;border-radius:.5em;gap:.9em;background:#ffffff08;border:1px solid #ffffff0f}
+#skinList button+button{margin-top:.45em}
+#skinList strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#skinList small{margin-left:auto;white-space:nowrap;color:var(--muted)}
+#skinList .check{opacity:0;stroke-width:2.3}
+#skinList [aria-pressed=true]{background:linear-gradient(100deg,var(--gz-tint,#ffffff22),#ffffff09);border-color:#ffffff40;color:var(--accent)}
+#skinList [aria-pressed=true] .check{opacity:1}
+#skinList button:hover,.skinTools button:hover{background-color:#ffffff19}
+#wardrobe p{font-size:.91em;margin:1.2em 0;line-height:1.7}
+#wardrobe #skinStatus{color:#ffcb98}
+.skinTools{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:1em}
+.skinTools button{font-weight:500;padding:.65em .8em;border-radius:.45em;background:#ffffff0b}
+.skinTools #skinOpen{background:var(--primary);color:var(--gz-ink,#101010);font-weight:600}
+@media(max-height:550px){#skinList{max-height:29vh}#wardrobe p{margin:.75em 0}#dialog{padding:1.35em}}

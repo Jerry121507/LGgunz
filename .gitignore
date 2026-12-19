@@ -14,3 +14,20 @@
 /Interface/*
 /Sound/BGM/*
 !**/.gitkeep
+
+# Local additions remain private unless explicitly selected.
+/Skins/*
+/Sound/*.mrs
+/*.mrs
+!/Maps/Thunderstruck.mrs
+!/Maps/Thunderstruck.jpg
+!/Skins/sasuke_drancer.zip
+!/Skins/晓组织.zip
+!/Interface/default_lmc_v10.mrs
+!/Sound/effect_ogz_opus_v2.mrs
+!/model_ogz.mrs
+!/system_ogz_v2.mrs
+/GunZ-Windows-*.zip
+/GunZ-Windows-*.partial
+__pycache__/
+*.pyc

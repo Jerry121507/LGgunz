@@ -126,7 +126,7 @@
 #gz-options .gz-grip-head{padding-top:.76em}
 #gz-options .gz-gun-only{display:flex;align-items:center;gap:.72em;cursor:pointer;margin-left:auto;font-size:.95em}
 #gz-options #gz-grip-reset{margin-left:.6em;border-left:1px solid var(--edge);padding-left:1.3em;font-size:.9em;color:var(--highlight);padding-block:.25em}
-#gz-options [data-page=view] .gz-row{height:3.35em}
+#gz-options [data-page=view] .gz-row{height:3.05em}
 #gz-options .gz-view-hint{margin-top:.92em;font-size:.9em;color:var(--muted);flex-wrap:wrap}
 #gz-view-note{margin-left:auto}
 #gz-options .gz-grip input[type=range]{
@@ -138,7 +138,28 @@
 #gz-options.gz-adjusting :is(.gz-head,.gz-nav,.gz-actions,.gz-views,.gz-grip-head,.gz-view-hint,.gz-row){opacity:0}
 #gz-options.gz-adjusting .gz-grip .gz-row:has(input:active){opacity:.7;background:#141414c9;border-radius:.5em}
 @media(max-height:600px){
-    #gz-options [data-page=view] .gz-row{height:3em}
+    #gz-options [data-page=view] .gz-row{height:2.8em}
     #gz-options .gz-grip-head{padding-top:.55em}
     #gz-options .gz-view-hint{margin-top:.65em}
 }
+
+/* Practice controls share the settings dialog and its keyboard focus. */
+#gz-options .gz-nav button{white-space:nowrap;gap:.32em;padding:0 .12em}
+#gz-options .gz-nav [data-tab=console]{flex:1.28}
+#gz-options .gz-actions{justify-content:flex-end}
+#gz-options [data-page=console]{display:flex;flex-direction:column;gap:.8em;height:100%;min-height:17em;padding-top:.45em}
+#gz-options #gz-stats,#gz-options #gz-log{font:.92em/1.65 Menlo,monospace;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#gz-options #gz-stats{color:var(--highlight)}
+#gz-options #gz-log{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;background:#0005;border:1px solid var(--edge);border-radius:.5em;padding:.6em .9em}
+#gz-options .gz-tools,#gz-options .gz-prompt{display:flex;align-items:center;gap:.6em}
+#gz-options .gz-tools button,#gz-options #gz-run,#gz-options #gz-start-console{height:2.55em;padding:0 .88em;border-radius:.42em;border:1px solid #ffffff36;background:#ffffff0b;font-size:.92em}
+#gz-options .gz-tools button:hover,#gz-options #gz-run:hover,#gz-options #gz-start-console:hover{background:#ffffff1a}
+#gz-options #gz-help{margin-left:auto}
+#gz-options #gz-command{cursor:text;background:#0e0e0e;color:#fff;border:1px solid #ffffff40;border-radius:.42em;padding:0 .85em;height:2.85em;font:1em Menlo,monospace;flex:1;min-width:0;user-select:text;-webkit-user-select:text}
+#gz-options #gz-command:focus{outline:none;border-color:var(--highlight)}
+#gz-options #gz-run,#gz-options #gz-start-console{height:2.85em;padding:0 1.4em;font-size:1em;font-weight:600;color:var(--highlight)}
+#gz-options .gz-start-console{margin:auto;display:flex;flex-direction:column;align-items:center;text-align:center;gap:1em}
+#gz-options .gz-start-console b{font-size:1.4em}
+#gz-options .gz-start-console p{font:inherit;color:var(--muted);margin:0;line-height:1.8}
+@media(max-width:720px){#gz-options .gz-nav{padding-inline:1em}#gz-options .gz-nav svg{width:1.02em}}
+@media(max-height:565px){#gz-options [data-page=console]{gap:.5em;min-height:0}#gz-options #gz-log{line-height:1.48}}

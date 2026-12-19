@@ -1,0 +1,10 @@
+*.cmd -text whitespace=cr-at-eol
+*.command text eol=lf
+*.sh text eol=lf
+*.mrs binary
+*.wasm binary
+*.data binary
+*.zip binary
+/Windows/runtime/** -text -whitespace
+/whiplash-gunz/build-release/** -text
+"Windows 启动说明.txt" -text whitespace=cr-at-eol

@@ -1,0 +1,40 @@
+﻿GunZ · Windows 离线练习
+
+首次启动
+1. 在 Windows 10 或 11 的 x64 电脑上，将整个压缩包解压到普通文件夹。
+2. 打开 Gunz，双击 Start GunZ Windows.cmd。请勿在压缩包预览窗口中直接运行。
+3. 启动器会打开 Edge 或 Chrome。选中地图，点“开始练习”，进入后点击画面捕获鼠标。
+4. 保留启动器窗口。关闭游戏后可在启动器按 Ctrl+C 停止服务，或等待约两分半自动退出。
+
+游戏使用本地 WebGL 2 和 WebAssembly。已附 Windows x64 运行环境，无需另外安装 Python、编译器或联网。
+如果浏览器没有自动打开，请复制启动器显示的 127.0.0.1 地址到 Edge 或 Chrome。端口每次启动自动分配。
+若画面无法加载，请检查浏览器图形加速。请只使用可信的本地游戏资源。
+
+常用操作
+Esc 打开设置。若浏览器先退出全屏或释放鼠标，可点击画面上方的“设置”。
+F2 进入控制台，F3 返回大厅，F5 刷新。按 V 切换视角。浏览器按 Esc 后可能需要再次点击画面捕获鼠标。
+设置 → 控制台中可输入 size 1.2、speed 1.5、ammo on 等命令，输入 help 查看示例。
+Thunderstruck 自动加载本地练习 Bot。保持 Skins 文件夹内的原始皮肤文件名。地图和皮肤可在大厅刷新。
+在“资源替换”中启用外部资源，即可使用文件夹中现有的 R-99 等替换内容。
+Windows 的设置和自选壁纸保存在 %LOCALAPPDATA%\GunZOffline。控制台参数仅本次练习有效。
+
+以后更新
+两端使用同一份 whiplash-gunz/build-release 编译清单和游戏代码。修改 C++ 后照常重新编译一次 WebAssembly。
+Windows 启动时读取 hash_manifest.json，无需手工修改带哈希的文件名或单独编译 Windows 游戏。
+MacApp 目录包含两端共用的大厅和设置页面，Windows 上也请保留。Town.data、Maps、Skins 和替换资源同样共用。
+使用同一份共享目录时，完成更新后重启游戏即可。两台独立电脑需要同步文件，启动器不会自动上传或同步。
+在 Mac 的 Gunz 文件夹中双击 Export GunZ Windows.command，可随时将最新版本打成新的 ZIP。
+打包会包含 Maps 和 Skins 中的游戏资源，跳过历史备份、源码项目和 Mac 应用。请检查皮肤目录中没有私人文件。
+只在 Swift 中实现的系统窗口、文件选择等原生功能不会自动移植。新增原生接口时需要更新 Windows 对应接口。
+
+运行环境
+Windows/runtime 是 Python 官方 3.13.17 Windows x64 嵌入包，许可证在 Windows/runtime/LICENSE.txt。
+https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip
+原始压缩包 SHA-256 为 9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38
+
+资源署名
+Apex Legend R99 by NAJWAN_ID
+https://sketchfab.com/3d-models/apex-legend-r99-6baf5164fb4547fab3bf93fe2489b005
+Creative Commons Attribution 4.0 International
+https://creativecommons.org/licenses/by/4.0/
+模型来自作者提供的 GLB，已针对 GunZ 转换为 ELU，调整尺寸和坐标，重设枪口与抛壳位置，烘焙材质并生成武器剪影图标。
