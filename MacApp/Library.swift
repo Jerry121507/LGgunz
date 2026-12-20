@@ -117,6 +117,10 @@ final class Library {
             selected[map.path] = map.file
         }
     }
+    @MainActor func weaponBase() throws -> Data? {
+        guard let file=overrides[Weapons.model], size(file) != nil else {return nil}
+        return try Data(contentsOf:file)
+    }
     func external(_ key:String) throws -> Data? {
         guard let file = selected[key] else {return nil}
         guard let n = size(file,mapName:key.hasPrefix("Maps/") ? file.deletingPathExtension().lastPathComponent : nil) else {throw URLError(.cannotOpenFile)}

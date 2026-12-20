@@ -1,19 +1,21 @@
 // Adapt the native host messages used by the shared lobby and settings.
 (()=>{
 'use strict';
-const lobby=location.pathname==='/Lobby.html';
+const web=window.LGWeb;
+const lobby=web ? web.lobby : location.pathname==='/Lobby.html';
 const $=id=>document.getElementById(id);
 let queue=Promise.resolve(),ready=false,locked=false,unlocking=false;
 window.localFullScreen=false;
 const headers={'X-GunZ-Session':window.gunzSession};
 async function send(body,url='/host'){
+    if(web)return web.send(body,url);
     const reply=await fetch(url,{method:'POST',headers,body});
     const result=await reply.json();
     if(!reply.ok)throw Error(result.error||'本地服务异常');
     return result;
 }
 const heartbeat=()=>fetch('/alive',{method:'POST',headers}).catch(()=>{});
-setInterval(heartbeat,20000);
+if(!web)setInterval(heartbeat,20000);
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 function error(msg){
     if(lobby && window.populate){
@@ -23,7 +25,7 @@ function error(msg){
         const box=document.createElement('div');
         box.style.cssText='position:fixed;inset:20% 12% auto;padding:24px;background:#191919;color:white;z-index:2147483647;font:16px system-ui';
         box.textContent=msg+'　';
-        const a=document.createElement('a');a.textContent='返回大厅';a.href='/Lobby.html';a.style.color='#85d7ff';
+        const a=document.createElement('a');a.textContent='返回大厅';a.href=web?'./':'/Lobby.html';a.style.color='#85d7ff';
         box.append(a);document.body.append(box);
     }
 }
@@ -31,20 +33,26 @@ async function host(msg){
     const [cmd,arg]=msg.split(':');
     if(cmd==='settings'){await send(msg);window.settingsSaved();return}
     if(cmd==='refresh'){window.populate(await send(msg));return}
+    if(cmd==='weapon'){
+        try{window.weaponReply(await send(msg),'selected','')}
+        catch(e){window.weaponReply(null,'',e.message)}
+        return;
+    }
     if(cmd==='skin'){
         try{await send(msg);window.skinSelected(Number(arg))}
         catch(e){window.skinRejected(e.message)}
         return;
     }
-    if(cmd==='play'||cmd==='console'){
-        const data=await send(msg);
+    if(cmd==='play'||cmd==='console'||cmd==='challenge'){
+        const data=await send(cmd==='challenge'?'play:'+arg:msg);
         const query=new URLSearchParams({server_mode:'local',map:data.name});
+        if(cmd==='challenge')query.set('lg','1');
         if(data.console)query.set('console','1');
-        location.replace('/GunzWasm.html?'+query);return;
+        location.replace((web?'GunzWasm.html?':'/GunzWasm.html?')+query);return;
     }
-    if(cmd==='lobby'){location.replace('/Lobby.html');return}
+    if(cmd==='lobby'){location.replace(web?'./':'/Lobby.html');return}
     if(cmd==='failed'){error('地图载入失败，请检查资源。');return}
-    if(cmd==='ready')return;
+    if(cmd==='ready'){window.padReady?.();return}
     await send(msg);
 }
 async function wallpaper(action){
@@ -73,7 +81,25 @@ function capture(){
     c.focus();
     try{c.requestPointerLock()?.catch(()=>{})}catch{}
 }
+async function importWeapon(){
+    const field=document.createElement('input');
+    field.type='file';field.accept='.glb,.png,.jpg,.jpeg';
+    field.onchange=async()=>{
+        const file=field.files[0];if(!file)return;
+        try{
+            if(!file.size||file.size>32*1024*1024)throw Error();
+            if(web){window.weaponReply(await web.importWeapon(file),file.name,'');return}
+            const r=await fetch('/weapon-import',{method:'POST',body:file,
+                headers:{...headers,'X-Weapon-Name':encodeURIComponent(file.name)}});
+            if(!r.ok)throw Error();
+            window.weaponReply(await r.json(),file.name,'');
+        }catch{window.weaponReply(null,'','导入失败。请检查文件大小、同名文件和写入权限。')}
+    };
+    field.click();
+}
 function native(message){
+    if(message==='weapon-import'){importWeapon();return}
+    if(web?.touch && (message==='capture'||message==='release')){window.setGameCapture?.(message==='capture');return}
     if(message==='release'){release();return}
     if(message==='capture'){capture();return}
     if(message.startsWith('wallpaper:')){wallpaper(message.slice(10));return}
@@ -100,16 +126,20 @@ addEventListener('keydown',e=>{
 if(lobby){
     document.addEventListener('DOMContentLoaded',()=>{
 
-        fetch('/catalog').then(r=>r.json()).then(data=>{
+        (web?web.catalog():fetch('/catalog').then(r=>r.json())).then(data=>{
             window.populate(data);
-        }).catch(()=>error('请关闭游戏窗口，重新运行 Windows 启动器。'));
+        }).catch(e=>error(web?e.message:'请关闭游戏窗口，重新运行 Windows 启动器。'));
     });
     addEventListener('focus',()=>window.refreshWardrobe?.());
     return;
 }
+if(web?.touch)return; // Touch runs the shared iPad host and input handlers.
 // The WASM callback consumes every mouse delta, including travel to a menu.
 addEventListener('mousemove',e=>{
-    if(e.target===$('canvas') && !document.pointerLockElement)e.stopImmediatePropagation();
+    if(e.target!==$('canvas')||document.pointerLockElement)return;
+    // Allow drag aiming when a browser declines pointer lock.
+    if(web && ready && !window.optionsOpen && (e.buttons&1))return;
+    e.stopImmediatePropagation();
 },true);
 addEventListener('contextmenu',e=>{if(e.target===$('canvas'))e.preventDefault()},true);
 const held=new Map(),buttons=new Set();

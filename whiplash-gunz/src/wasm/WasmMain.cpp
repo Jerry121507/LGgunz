@@ -34,6 +34,7 @@
 #include "ZApplication.h"
 #include "ZGameInterface.h"
 #include "MapQuality.h"
+#include <cmath>
 #include "LocalHands.h"
 #include "LocalHUD.h"
 #include "ZInterfaceListener.h"
@@ -2142,21 +2143,24 @@ extern "C" EMSCRIPTEN_KEEPALIVE void WasmHealthOnly(int enabled) {
     LocalHUD::healthOnly = enabled != 0;
 }
 
-extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite) {
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmMapQuality(int level, int shadeWhite, int strength, int color) {
+    LocalMap::textureStrength = std::clamp(strength, 0, 100) * 0.01f;
+    LocalMap::textureColor = color != 0;
     if (level < 0 || level > LocalMap::WhiteShaded) level = LocalMap::Original;
     LocalMap::selected = level == LocalMap::WhiteShaded && !shadeWhite
         ? LocalMap::WhiteFlat : static_cast<LocalMap::Quality>(level);
 }
 
 // Use the original 4:3 reference angle. GetFOV adapts it to the viewport.
-extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, int gunX, int gunY, int hideHands, int gunRoll, int centerMode) {
+extern "C" EMSCRIPTEN_KEEPALIVE void WasmLocalView(int firstPerson, int fov, double gunX, double gunY, int hideHands, double gunRoll, int centerMode, double gunZ) {
     LocalHands::centered = centerMode != 0;
     LocalHands::hideModel = firstPerson && centerMode == 1;
     LocalHands::showHands = !hideHands;
-    LocalHands::rollRadians = LocalHands::centered ? 0.f : std::clamp(gunRoll, -90, 90) * (PI_FLOAT / 180.f);
-    // Slider units are percentages of the viewport, converted to clip space.
-    LocalHands::offsetX = std::clamp(gunX, -20, 20) * 0.02f;
-    LocalHands::offsetY = std::clamp(gunY, -15, 15) * 0.02f;
+    LocalHands::rollRadians = LocalHands::centered ? 0.f : static_cast<float>(std::remainder(gunRoll, 360.0)) * (PI_FLOAT / 180.f);
+    // Typed percentages may extend beyond the slider, including fractional offsets.
+    LocalHands::offsetX = static_cast<float>(gunX * 0.02);
+    LocalHands::offsetY = static_cast<float>(gunY * 0.02);
+    LocalHands::depthCm = std::isfinite(gunZ) ? static_cast<float>(gunZ) : 0.f;
     auto* ui = ZApplication::GetGameInterface();
     if (!ui || !g_pGame) return;
     ui->GetCamera()->SetFirstPerson(firstPerson != 0);
@@ -2292,16 +2296,15 @@ EM_BOOL mouse_callback(int eventType, const EmscriptenMouseEvent *e, void *userD
             EM_ASM({
                 window.textInputActive = false;
                 var canvas = document.getElementById('canvas');
-                if (canvas && !document.pointerLockElement) {
-                    canvas.requestPointerLock();
-                }
                 if (canvas) canvas.focus();
+                // Only request once per click. A second request can cancel the first
+                // when returning from the challenge dialog. Allow retry on the next click.
+                if (canvas && !document.pointerLockElement && !window.optionsOpen && canvas.requestPointerLock) {
+                    var request = canvas.requestPointerLock();
+                    if (request && request.catch) request.catch(function() {});
+                }
                 window._plRequestTime = Date.now();
             });
-            EMSCRIPTEN_RESULT res = emscripten_request_pointerlock("#canvas", false);
-            if (res != EMSCRIPTEN_RESULT_SUCCESS) {
-                mlog("WasmMain: emscripten_request_pointerlock failed with result: %d\n", res);
-            }
         } else {
             // Critical check: if we are NOT in game but we are currently locked, we MUST exit.
             // This can happen if state changed quickly.

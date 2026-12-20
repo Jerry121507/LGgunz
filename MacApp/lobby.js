@@ -12,6 +12,7 @@ function choose(index){
     const map = catalog.maps[index];
     if(!map) return;
     selected=index;
+    $('lg-mode').hidden=map.name.toLowerCase()!=='thunderstruck';
     Array.from($('maps').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===index)));
     $('maps').children[index].scrollIntoView({block:'nearest'});
     $('play').setAttribute('aria-label','开始练习 · '+map.name);
@@ -21,7 +22,7 @@ function showBackground(){
     const map = catalog?.maps[selected];
     $('preview').hidden=true;
     $('preview').removeAttribute('src');
-    if(map?.preview && !window.customWallpaper) $('preview').src='/preview/'+selected+'?scan='+Date.now();
+    if(map?.preview && !window.customWallpaper) $('preview').src=window.LGWeb ? map.preview : '/preview/'+selected+'?scan='+Date.now();
 }
 $('preview').onload=()=>$('preview').hidden=false;
 $('preview').onerror=()=>$('preview').hidden=true;
@@ -33,6 +34,7 @@ window.populate = data=>{
     const previous=last && data.maps.findIndex(m=>m.name===last.name && m.external===last.external);
     catalog=data;
     renderSkins();
+    window.renderWeapons?.(data.weapons);
     $('total').textContent=pad(data.maps.length);
     $('maps').replaceChildren();
     data.maps.forEach((map,index)=>{
@@ -56,6 +58,11 @@ window.populate = data=>{
     choose(previous>=0?previous:data.selection);
     $('play').disabled=false;
     notify(data.message || (data.problems.length?'已跳过 '+data.problems.length+' 个文件，点「资源替换」查看详情':last&&!$('dialog').open?'地图和皮肤已刷新':''),Boolean(data.message || data.problems.length));
+};
+$('lg-mode').onclick=()=>{
+    if($('play').disabled || $('lg-mode').hidden)return;
+    $('play').disabled=true;
+    send('challenge:'+selected);
 };
 $('play').onclick=()=>{$('play').disabled=true;send('play:'+selected)};
 $('open').onclick=()=>send('maps');
@@ -102,11 +109,13 @@ window.skinSelected=i=>{
 window.refreshWardrobe=()=>{if(catalog && !window.optionsOpen && !$('play').disabled) send('refresh')};
 $('skinOpen').onclick=()=>send('skins');
 $('skinRefresh').onclick=()=>send('refresh');
-for(const id of ['guide','files','skin']) $(id).onclick=()=>{
+for(const id of ['guide','files','skin','weapon']) $(id).onclick=()=>{
     $('help').hidden=id!=='guide';
     $('resources').hidden=id!=='files';
     $('wardrobe').hidden=id!=='skin';
+    $('armory').hidden=id!=='weapon';
     $('dialog').showModal();
+    if(id==='weapon')window.openWeapons();
     if(id==='skin'){
         $('skinStatus').hidden=true;
         $('skinList').children[catalog.skinIndex]?.focus();

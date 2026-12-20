@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #ifdef __EMSCRIPTEN__
 #include "../wasm/Practice.h"
+#include "../wasm/LGChallenge.h"
 #include "../wasm/PracticeFX.h"
 #include "../wasm/LocalHands.h"
 #endif
@@ -543,6 +544,7 @@ bool ZGame::Create(MZFileSystem *pfs, ZLoadingProgress *pLoading )
 void ZGame::Destroy()
 {
 #ifdef __EMSCRIPTEN__
+    Practice::LG::round={};
     Practice::player=Practice::target=nullptr;
     Practice::unlimited=false;
     Practice::spread=true;
@@ -692,7 +694,8 @@ static float BeamTime(ZGame& game, ZItem* gun, int slot, float dt, float interva
 static void UpdatePracticeBeam(ZGame& game, float dt)
 {
     auto& beam = PracticeFX::beam;
-    const int slot = beam.requestedSlot;
+    const int slot = Practice::LG::round.phase==Practice::LG::Free || Practice::LG::round.phase==Practice::LG::Live
+        ? beam.requestedSlot : -1;
     beam.requestedSlot = -1;
     beam.active = false;
     auto* player = game.m_pMyCharacter;
@@ -742,6 +745,7 @@ static void UpdatePracticeBeam(ZGame& game, float dt)
 
     // Register the first contact in this update. Only the displayed number
     // groups successive samples, and no damage is deferred until release.
+    Practice::LG::round.sample(beam.active,contact);
     if (!contact) { beam.contactTime = beam.mistDelay = 0; return; }
     if (head != beam.head || beam.contactTime >= .1f) beam.contactTime = 0;
     beam.head = head;
@@ -773,6 +777,9 @@ void ZGame::Update(float fElapsed)
 	m_fTime+=fElapsed;
 
 	m_ObjectManager.Update(fElapsed);
+#ifdef __EMSCRIPTEN__
+    if (Practice::LG::round.phase != Practice::LG::Free) Practice::LG::update();
+#endif
 
 	{
 		auto Time = u32(GetGlobalTimeMS());

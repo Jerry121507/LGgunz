@@ -17,7 +17,7 @@
 <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2Z"/></symbol>
 <symbol id="shirt" viewBox="0 0 24 24"><path d="M8 3a4.1 4.1 0 0 0 8 0l6 3-2 5-3-1v11H7V10l-3 1-2-5Z"/></symbol>
 </defs></svg>
-<img id="coast" src="background.jpg" alt="" draggable="false"><img id="preview" alt="" hidden><div id="veil"></div>
+<img id="coast" src="background.jpg" alt="" draggable="false"><img id="preview" alt="" hidden>
 <header>
 <button id="root"><svg><use href="#folder"/></svg>资源目录</button>
 <button id="guide"><svg><use href="#keys"/></svg>操作说明</button>
@@ -29,9 +29,13 @@
 <div id="maps" role="group" aria-label="地图列表"></div>
 <button id="open"><svg><use href="#folder"/></svg>打开地图文件夹<span>↗</span></button>
 <button id="skin" aria-haspopup="dialog"><svg><use href="#person"/></svg>人物皮肤<span id="skinName"></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+<button id="weapon" hidden aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M2 7h5V5h6v2h7v4h-8l2 5-3 1-2-6H7l-2 7H2l2-7H2zM20 9h3M8 5V3m4 2V3"/></svg>枪械皮肤<span id="weaponName"></span><svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
 <button id="files"><svg><use href="#layers"/></svg>资源替换<span id="count"></span></button>
 </aside>
+<div id="play-modes">
+<button id="lg-mode" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg>LG 挑战<span>60 秒</span></button>
 <button id="play" disabled>开始练习 <svg viewBox="0 0 24 24"><path d="M2 12h18m-8-8 8 8-8 8"/></svg></button>
+</div>
 </main>
 <div id="notice" role="status" hidden></div>
 <dialog id="dialog"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
@@ -44,6 +48,22 @@
 <p id="skinStatus" role="status" hidden></p>
 <p class="skinHelp">点击皮肤即可选用，下次进入练习时生效。把女装 ZIP、兼容的 MRS 或含 ELU 和贴图的文件夹放入 Skins，每套单独存放。</p>
 <div class="skinTools"><button id="skinOpen"><svg><use href="#folder"/></svg>打开 Skins 文件夹</button><button id="skinRefresh"><svg><use href="#sync"/></svg>刷新</button></div>
+</div>
+<div id="armory" hidden>
+<h3>枪械皮肤 <span id="weaponCount"></span></h3>
+<div id="weaponGrid">
+<div id="weaponList" role="group" aria-label="枪械皮肤列表"></div>
+<div>
+<div id="weaponStage"><canvas id="weaponCanvas" width="900" height="480" aria-label="拖动旋转枪械预览"></canvas><span id="weaponCaption"></span></div>
+<div id="weaponFit" hidden>
+<label>枪口方向<select id="weaponAxis"><option>自动</option><option>+X</option><option>−X</option><option>+Y</option><option>−Y</option><option>−Z</option><option>+Z</option></select></label>
+<button id="weaponRoll">翻转 90°</button>
+<label>大小<input id="weaponScale" type="range" min="65" max="125" value="100"><output id="weaponSize"></output></label>
+</div>
+<p id="weaponStatus" role="status"></p></div>
+</div>
+<div class="skinTools"><button id="weaponOpen"><svg><use href="#folder"/></svg>打开文件夹</button><button id="weaponImport">＋ 导入皮肤</button><button id="weaponApply">使用皮肤</button></div>
+<p class="formats">支持 GLB 模型和 R-99 的 PNG / JPG 贴图，单个文件最大 32 MB。</p>
 </div>
 <div id="resources"><h3>外部资源</h3>
 <label><input id="toggle" type="checkbox"> 使用外部模型、界面和音频等替换文件</label>

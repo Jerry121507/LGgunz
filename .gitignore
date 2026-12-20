@@ -33,3 +33,6 @@
 /GunZ-Windows-*.partial
 __pycache__/
 *.pyc
+
+# Personal weapon imports
+/Weapons/*

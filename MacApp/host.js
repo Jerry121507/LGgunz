@@ -1,5 +1,5 @@
 (()=>{
- if(location.pathname==='/Lobby.html') return;
+ if(window.LGWeb ? window.LGWeb.lobby || !window.LGWeb.touch : location.pathname==='/Lobby.html') return;
  const report=msg=>window.webkit.messageHandlers.gameHost.postMessage(String(msg));
  window.localGameReady=ok=>{
     if(ok) window.enterPractice?.();

@@ -27,6 +27,7 @@
 #include "ZActionDef.h"
 #include "ZCamera.h"
 #include "../wasm/PracticeFootwork.h"
+#include "../wasm/LGChallenge.h"
 
 namespace Practice {
 class Target final : public ZCharacter {
@@ -66,7 +67,9 @@ class Target final : public ZCharacter {
     }
     bool step(v3& at, v3 delta) {
         auto next=at+delta;
+        if(LG::round.phase!=LG::Free && !LG::inBounds(next.x,next.y))return false;
         if(!stand(next,48,38)) return false;
+        if(LG::round.phase!=LG::Free && fabsf(next.z-LG::floorZ)>10.f)return false;
         auto a=at, b=next;
         a.z=b.z=std::max(a.z,b.z)+GetScale()*100;
         auto q=b;
@@ -203,7 +206,8 @@ public:
             const auto dir=f*cosf(angle)+side*sinf(angle);
             for(float range:{750.f,550.f,400.f,270.f,960.f}){
                 auto p=base+dir*range;
-                if(!stand(p,380,155) || !line(base+v3{0,0,125},p+v3{0,0,100*GetScale()})) continue;
+                if(LG::round.phase!=LG::Free && !LG::inBounds(p.x,p.y))continue;
+                if(!stand(p,380,155) || (LG::round.phase!=LG::Free && fabsf(p.z-LG::floorZ)>10.f) || !line(base+v3{0,0,125},p+v3{0,0,100*GetScale()})) continue;
                 SetPosition(p);courseAxis=-dir;SetDirection(courseAxis);SetVisible(true);enabled=true;
                 walk.restart();remaining=.45f;unseen=0;retry=0;course=side*(sample(-1,1)>0?1.f:-1.f);
                 return true;
@@ -248,13 +252,16 @@ public:
             return;
         }
         UpdateTimeOffset(g_pGame->GetTime(),g_pGame->GetTime());
+        if(LG::round.phase!=LG::Free && LG::round.phase!=LG::Live){
+            SetVelocity(0,0,0);facePlayer();ZCharacter::OnUpdate(dt);return;
+        }
         dt=std::clamp(dt,0.f,.08f);
         const auto pos=GetPosition();
         const auto eye=player->GetPosition()+v3{0,0,130};
         const bool visible=pace>0 && line(eye,pos+v3{0,0,110*GetScale()});
         if(pace>0 && (Magnitude(pos-eye)>2000 || !visible))unseen+=dt;
         else unseen=0;
-        if(unseen>4){unseen=0;summon();return;}
+        if(unseen>4 && LG::round.phase==LG::Free){unseen=0;summon();return;}
         if(walk.mode!=Footwork::Original && pace>0){
             moveBot(dt,visible);
         }else if(pace>0){
@@ -312,6 +319,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void PracticeDamageAnchor(){
     }
 }
 static void start(const char* map){
+    LG::round={};
     PracticeFX::shots={};
     PracticeFX::beam={};
     player=g_pGame->m_pMyCharacter;target=nullptr;unlimited=false;spread=true;laser=false;speed=1;
@@ -337,6 +345,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE void WasmShowHitbox(int on){
 }
 extern "C" EMSCRIPTEN_KEEPALIVE int PracticeSet(int key,float value){
     if(!g_pGame || !player || player!=g_pGame->m_pMyCharacter || !std::isfinite(value))return 0;
+    if(LG::round.phase!=LG::Free)return 0;
     auto* b=bot();
     switch(key){
     case 1:player->SetScale(std::clamp(value,.5f,2.f));break;
@@ -378,10 +387,54 @@ extern "C" EMSCRIPTEN_KEEPALIVE int PracticeSet(int key,float value){
     }
     return 1;
 }
+namespace LG {
+static const v3 spawn{(x0+x1)*.5f,y0+315.f,floorZ};
+static const v3 opponent{(x0+x1)*.5f,y1-315.f,floorZ};
+
+void update(){
+    if(!player || !target)return;
+    const bool waiting=round.phase==Ready || round.phase==Countdown;
+    if(round.phase==Countdown && emscripten_get_now()>=round.start)round.phase=Live;
+    auto p=player->GetPosition(),v=player->GetVelocity();
+    if(waiting || p.z<floorZ-60.f){
+        p=spawn;v={0,0,0};
+    } else {
+        if(p.x<x0 || p.x>x1){p.x=std::clamp(p.x,x0,x1);v.x=0;}
+        if(p.y<y0 || p.y>y1){p.y=std::clamp(p.y,y0,y1);v.y=0;}
+        if(round.phase==Result)v={0,0,0};
+    }
+    player->SetPosition(p);
+    player->SetVelocity(v);
+}
+}
+extern "C" EMSCRIPTEN_KEEPALIVE int LGStart(int begin){
+    if(!g_pGame || !player || !target || !ZGetCamera() || player!=g_pGame->m_pMyCharacter)return 0;
+    auto* b=bot();
+    LG::round={};
+    player->SetScale(1);speed=1;
+    player->ChangeWeapon(MMCIP_PRIMARY);
+    PracticeSet(3,1);
+    laser=true;PracticeFX::beam={};
+    player->SetPosition(LG::spawn);player->SetVelocity(0,0,0);
+    player->SetDirection(v3{0,1,0});player->SetTargetDir(v3{0,1,0});
+    ZGetCamera()->SetDirection(Normalized(v3{0,1,-.04f}));
+    b->aim=Target::Aim::Off;b->pace=1;b->SetScale(1);
+    b->walk.distance=10;b->walk.delay=180;b->walk.randomness=85;
+    b->changeMode(Footwork::Nacl);
+    b->SetPosition(LG::opponent);b->SetDirection(v3{0,-1,0});
+    b->SetTargetDir(v3{0,-1,0});b->SetVisible(true);b->enabled=true;b->hits=0;
+    LG::round.phase=LG::Ready;
+    if(begin)LG::round.begin();
+    return 1;
+}
 extern "C" EMSCRIPTEN_KEEPALIVE double PracticeGet(int key){
     if(!g_pGame || !player || player!=g_pGame->m_pMyCharacter)return -1;
     auto* b=bot();
     switch(key){
+    case 30:return int(LG::round.phase);
+    case 31:return LG::round.remaining();
+    case 32:return LG::round.contact;
+    case 33:return LG::round.firing;
     case 1:return player->GetScale();
     case 2:return speed;
     case 3:return unlimited;

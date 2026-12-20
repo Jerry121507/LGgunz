@@ -146,6 +146,9 @@ static void AimLocalHands(RMesh& mesh, RVisualMesh& body, const rmatrix& world)
     if (LocalHands::centered) grip.x = -DotProduct(muzzleOffset,right);
     else grip.x += LocalHands::offsetX * grip.z / RProjection._11;
     grip.y += LocalHands::offsetY * grip.z / RProjection._22;
+    // Translate the entire hands pass along the barrel in GunZ units (cm).
+    // Only the local rig moves. The world camera and shot origin are unchanged.
+    grip.z += LocalHands::depthCm;
     auto up = CrossProduct(direction, right);
     // Roll the local camera about the barrel, then solve for the same grip
     // coordinates in the rolled frame. Positive angles cant the gun right.

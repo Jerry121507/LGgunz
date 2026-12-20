@@ -26,6 +26,8 @@ BUILD=ROOT/'whiplash-gunz'/'build-release'
 DB=(ROOT/'Town.data').as_uri()+'?mode=ro&immutable=1'
 HOME=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'GunZOffline'
 PREF=HOME/'preferences.json'
+WEAPON='model_ogz.mrs'
+WEAPON_TYPES=('.glb','.png','.jpg','.jpeg')
 PHOTO=HOME/'wallpaper.jpg'
 POLICY=("default-src 'none'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
         "style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; "
@@ -107,6 +109,11 @@ class Game:
         self.map_files=[None]
         self.previews={}
         self.skins=[None]
+        self.weapons=[f for f in scan_dir(ROOT/'Weapons') if f.suffix.lower() in WEAPON_TYPES
+                      and regular(ROOT,f) and 0<f.stat().st_size<=32*M]
+        self.weapon=self.pref.get('weapon',dict(id='auto'))
+        if not isinstance(self.weapon,dict) or self.weapon.get('id') not in ['auto','stock','r99']+[f.name for f in self.weapons]:
+            self.weapon=dict(id='auto')
         self.overrides={}
         self.errors=[]
         names=set()
@@ -148,9 +155,24 @@ class Game:
         self.skin_idx=next((i for i,f in enumerate(self.skins) if f and f.name==self.pref.get('skin')),0)
         self.index=next((i for i,f in enumerate(self.map_files) if f and f.name==self.pref.get('map')),0)
 
+    def weapon_catalog(self):
+        names=[f.name for f in self.weapons]
+        profiles={k:v for k,v in self.pref.get('weaponFits',{}).items() if k in names}
+        return dict(files=names,choice=self.weapon,profiles=profiles)
+
+    def import_weapon(self,name,data):
+        folder=ROOT/'Weapons'
+        check(folder.resolve()==folder and name==Path(name).name and not name.startswith('.')
+              and not re.search(r'[<>:"/\\|?*\x00-\x1f]',name) and Path(name).suffix.lower() in WEAPON_TYPES)
+        folder.mkdir(exist_ok=True)
+        with (folder/name).open('xb') as f:
+            f.write(data)
+        self.refresh()
+        return self.weapon_catalog()
+
     def catalog(self):
         skins=[dict(name='原版女角色',kind='内置')]+[dict(name=f.name if f.is_dir() else f.stem,kind='套装' if f.is_dir() else f.suffix[1:].upper()) for f in self.skins[1:]]
-        return dict(maps=self.maps,selection=self.index,skins=skins,skinIndex=self.skin_idx,
+        return dict(weapons=self.weapon_catalog(),maps=self.maps,selection=self.index,skins=skins,skinIndex=self.skin_idx,
                     problems=self.errors,overrides=sorted(self.overrides),useOverrides=self.pref.get('overrides',True),message='')
 
     def play(self,i,console):
@@ -180,6 +202,16 @@ class Game:
         if cmd=='refresh':
             self.refresh()
             return self.catalog()
+        if cmd=='weapon':
+            w=json.loads(val)
+            check(w['id'] in ['auto','stock','r99']+[f.name for f in self.weapons])
+            check(w['axis'] in range(7) and w['roll'] in range(4) and w['scale'] in range(65,126))
+            profiles=self.weapon_catalog()['profiles']
+            if w['id'].lower().endswith('.glb'):
+                profiles[w['id']]=w
+            self.save(weapon=w,weaponFits=profiles)
+            self.weapon=w
+            return self.weapon_catalog()
         if cmd=='skin':
             i=int(val)
             check(0<=i<len(self.skins))
@@ -197,8 +229,8 @@ class Game:
             self.save(overrides=val=='on')
         elif cmd=='reset-photo':
             PHOTO.unlink(missing_ok=True)
-        elif cmd in ('root','maps','skins'):
-            folder={'root':ROOT,'maps':ROOT/'Maps','skins':ROOT/'Skins'}[cmd]
+        elif cmd in ('root','maps','skins','weapons'):
+            folder={'root':ROOT,'maps':ROOT/'Maps','skins':ROOT/'Skins','weapons':ROOT/'Weapons'}[cmd]
             check(folder.resolve()==folder)
             folder.mkdir(exist_ok=True)
             if os.name=='nt':
@@ -208,6 +240,12 @@ class Game:
         return {}
 
     def read(self,path):
+        if path=='/weapon-base.mrs':
+            return bounded(ROOT,self.overrides[WEAPON]),'application/octet-stream'
+        if path.startswith('/weapon-file/'):
+            i=int(Path(path).stem)
+            check(0<=i<len(self.weapons))
+            return bounded(ROOT,self.weapons[i],32*M),'application/octet-stream'
         if path=='/catalog':
             with LOCK:
                 self.refresh()
@@ -219,7 +257,10 @@ class Game:
             return bounded(ROOT,f,24*M),MIME[f.suffix.lower()]
         if path.startswith('/game-data/'):
             key=path[11:]
-            if key==BASE and self.skin:
+            if key==WEAPON and self.weapon['id']!='auto':
+                data=(original(key) if self.weapon['id']=='stock' or key not in self.overrides
+                      else bounded(ROOT,self.overrides[key]))
+            elif key==BASE and self.skin:
                 data=self.skin
             elif key in self.selected:
                 data=bounded(ROOT,self.selected[key])
@@ -231,6 +272,7 @@ class Game:
         if path=='/session.js':
             opts=dict(self.pref.get('settings',{}),wallpaper=PHOTO.is_file(),rateAvailable=True)
             s='window.localSettings='+json.dumps(opts)+';window.gunzSession='+json.dumps(TOKEN)+';'
+            s+='window.localWeapons='+json.dumps(self.weapon_catalog())+';'
             s+='window.localMistMask='+json.dumps(mist_mask())+';'
             return s.encode(),MIME['.js']
         file=self.static[path]
@@ -238,7 +280,7 @@ class Game:
         if file.suffix=='.html':
             s=data.decode('utf8').replace('LOBBY_POLICY',POLICY.split('; frame-ancestors')[0])
             s=s.replace('⌘ L','F3').replace('⌘ R','F5').replace('⌘R','F5')
-            s=s.replace('</head>','<script src="/session.js"></script><script src="/windows.js"></script>'
+            s=s.replace('</head>','<script defer src="/weapons.js"></script><script src="/session.js"></script><script src="/windows.js"></script>'
                         '<link rel="stylesheet" href="/settings.css"><script src="/settings.js"></script></head>',1)
             data=s.encode()
         return data,MIME[file.suffix.lower()]
@@ -285,18 +327,21 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         global LAST
         if (not self.valid() or self.headers.get('Origin')!='http://'+self.server.host
-            or self.headers.get('X-GunZ-Session')!=TOKEN or self.path not in ('/host','/photo','/alive')):
+            or self.headers.get('X-GunZ-Session')!=TOKEN or self.path not in ('/host','/photo','/alive','/weapon-import')):
             return self.send(b'Forbidden',status=403)
         LAST=time.monotonic()
         if self.path=='/alive':
             return self.send(b'',status=204)
         try:
             n=int(self.headers.get('Content-Length','0'))
-            check(0<n<=(8*M if self.path=='/photo' else 32768))
+            check(0<n<=(32*M if self.path=='/weapon-import' else 8*M if self.path=='/photo' else 32768))
             self.connection.settimeout(15)
             data=self.rfile.read(n)
             with LOCK:
-                if self.path=='/photo':
+                if self.path=='/weapon-import':
+                    check(len(data)==n)
+                    result=self.server.game.import_weapon(unquote(self.headers['X-Weapon-Name']),data)
+                elif self.path=='/photo':
                     check(data.startswith(b'\xff\xd8') and data.endswith(b'\xff\xd9'))
                     store(PHOTO,data)
                     result={}

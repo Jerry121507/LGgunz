@@ -1,0 +1,6 @@
+{
+  "name":"LGgunz · 单人练习", "short_name":"LGgunz", "lang":"zh-Hans",
+  "start_url":"./", "scope":"./", "display":"standalone", "orientation":"landscape",
+  "background_color":"#121212", "theme_color":"#191919",
+  "icons":[{"src":"icon.png","type":"image/png","sizes":"512x512"}]
+}

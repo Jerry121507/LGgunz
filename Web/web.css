@@ -1,0 +1,28 @@
+#skinOpen[hidden],#weaponOpen[hidden],#win-menu[hidden],body:has(#lg-panel[open]) #pad-hud{display:none!important}
+#web-add,#web-files button,.gz-mist-note button{background:#ffffff17;color:inherit;padding:.6em 1em;border-radius:.35em;cursor:pointer}
+#web-files button{max-width:100%;margin-top:.55em;overflow-wrap:anywhere}
+#root span{font-variant-numeric:tabular-nums}
+#root:disabled{opacity:.72}
+#win-menu{font-family:inherit}
+@media (pointer:coarse){
+    header #root,aside #open,#armory .skinTools,#wardrobe .skinTools{display:flex!important}
+}
+@media (max-width:580px){
+    :root{--pad:12px}
+    header{margin:12px auto;font-size:12px}
+    header button{gap:.3em;padding:.6em}
+    main{flex-direction:column;justify-content:flex-end;align-items:stretch;gap:12px;padding:0 12px 16px}
+    main aside{width:100%;min-height:0}
+    #maps{min-height:3em}
+    #play-modes #play{width:100%}
+    #notice{max-width:92vw}
+    #weaponGrid{grid-template-columns:1fr}
+    #weaponList{max-height:21vh}
+}
+@media(max-height:460px) and (orientation:landscape){
+    header{margin-top:5px}
+    body:has(#maps) main{padding-block:5px;gap:12px}
+    aside :is(#skin,#weapon,#files,#open){height:2.55em}
+    aside section{height:2em}
+    #maps button{min-height:2.35em}
+}

@@ -1,8 +1,8 @@
-name: LGgunz 1.26
+name: LGgunz 1.27
 on:
   push:
     branches: [main]
-    paths: ['.github/release/v1.26.md']
+    paths: ['.github/release/v1.27.md']
   workflow_dispatch:
 
 permissions:
@@ -17,10 +17,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build both packages from one client
+      - name: Build all three packages from one client
         run: |
           bash .github/release/package.sh dist
-          cp .github/release/{smoke.mjs,v1.26.md} dist/
+          cp .github/release/{smoke.mjs,v1.27.md} dist/
       - uses: actions/upload-artifact@v4
         with:
           name: packages
@@ -40,7 +40,7 @@ jobs:
       - name: Test the packaged CMD launcher, embedded Python and Chrome
         shell: pwsh
         run: |
-          python -m zipfile -e LGgunz-1.26-Windows-x64.zip "Windows 测试"
+          python -m zipfile -e LGgunz-1.27-Windows-x64.zip "Windows 测试"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm install --no-audit --no-fund --ignore-scripts --no-save playwright-core@1.66.1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -68,6 +68,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           sha256sum -c SHA256SUMS.txt
-          gh release create v1.26 LGgunz-1.26-*.zip SHA256SUMS.txt \
+          gh release create v1.27 LGgunz-1.27-*.zip SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "LGgunz 1.26 · macOS & Windows" --notes-file v1.26.md
+            --title "LGgunz 1.27 · macOS, Windows & Web" --notes-file v1.27.md

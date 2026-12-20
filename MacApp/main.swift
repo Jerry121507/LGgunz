@@ -4,6 +4,7 @@ import SQLite3
 import CryptoKit
 
 let checkInstall = CommandLine.arguments.contains("--verify-install")
+let checkLG = checkInstall && ProcessInfo.processInfo.environment["GUNZ_TEST_LG"] == "1"
 func log(_ msg:String) {
     if checkInstall { FileHandle.standardError.write(Data((msg+"\n").utf8)) }
 }
@@ -13,6 +14,7 @@ let settingsKey = "offline.settings.v1"
 let fullscreenKey = "offline.fullscreen"
 let lobby = URL(string:"gunzlocal://town/Lobby.html")!
 struct Catalog: Encodable {
+    let weapons: WeaponCatalog
     let skins: [LocalSkin]
     let skinIndex: Int
     let maps: [LocalMap]
@@ -26,12 +28,13 @@ struct Catalog: Encodable {
     let dir = Bundle.main.resourceURL!
     var db:OpaquePointer?
     let library = Library()
+    lazy var weapons = Weapons(library.root)
     var skinData: Data?
     var practiceSkin: Data?
     var rateAvailable = true
     var onFailure: ((String)->Void)?
     var assets: [String:Int] = [:]
-    let types = ["js":"text/javascript","css":"text/css","html":"text/html; charset=utf-8","wasm":"application/wasm","ogg":"audio/ogg","mrs":"application/octet-stream","png":"image/png","jpg":"image/jpeg","jpeg":"image/jpeg"]
+    let types = ["bin":"application/octet-stream","js":"text/javascript","css":"text/css","html":"text/html; charset=utf-8","wasm":"application/wasm","ogg":"audio/ogg","mrs":"application/octet-stream","png":"image/png","jpg":"image/jpeg","jpeg":"image/jpeg"]
     func openDatabase() throws {
         if db != nil {return}
         guard sqlite3_open_v2(dir.appendingPathComponent("Town.data").path,&db,SQLITE_OPEN_READONLY,nil)==SQLITE_OK else { throw URLError(.cannotOpenFile) }
@@ -59,6 +62,13 @@ struct Catalog: Encodable {
     func read(_ path:String) throws -> Data {
         guard path.hasPrefix("/game-data/") else {
             let file = dir.appendingPathComponent("Site").appendingPathComponent(String(path.dropFirst()))
+            if path == "/weapon-base.mrs" {
+                guard let data=try library.weaponBase() else {throw SkinError()}
+                return data
+            }
+            if path.hasPrefix("/weapon-file/"),let i=Int(file.deletingPathExtension().lastPathComponent) {
+                return try weapons.read(i)
+            }
             if path == "/wallpaper.jpg" {return try Data(contentsOf:Wallpaper.file)}
             if path == "/settings.js" {
 
@@ -70,12 +80,19 @@ struct Catalog: Encodable {
                 data.append(try JSONSerialization.data(withJSONObject:initial))
                 data.append(Data(";window.localFullScreen=\(NSApp.windows.contains(where: {$0.styleMask.contains(.fullScreen)}));\n".utf8))
                 if let mask=mistMask(){data.append(Data("window.localMistMask='\(mask)';\n".utf8))}
+                data.append(Data("window.localWeapons=".utf8))
+                data.append(try JSONEncoder().encode(weapons.catalog))
+                data.append(Data(";\n".utf8))
                 data.append(try Data(contentsOf:file))
                 return data
             }
             return try Data(contentsOf:file)
         }
         let key = String(path.dropFirst(11))
+        if key == Weapons.model && weapons.choice.id != "auto" {
+            if weapons.choice.id == "stock" {return try original(key)}
+            if let data=try library.weaponBase() {return data}
+        }
         if key == Skins.key, let skinData = practiceSkin ?? skinData {log("SKIN " + key); return skinData}
         if let data = try library.external(key) {log("EXTERNAL \(key)");return data}
         return try original(key)
@@ -110,7 +127,7 @@ struct Catalog: Encodable {
             task.didReceive(bytes)
             task.didFinish()
         } catch { log("Load failed \(task.request.url?.absoluteString ?? "") \(error)"); task.didFailWithError(error)
-            if let url=task.request.url, url.pathExtension=="mrs" {onFailure?(url.lastPathComponent)}
+            if let url=task.request.url, url.path.hasPrefix("/game-data/"), url.pathExtension=="mrs" {onFailure?(url.lastPathComponent)}
         }
     }
     func webView(_ webView:WKWebView, stop task:WKURLSchemeTask) {}
@@ -290,6 +307,13 @@ struct Catalog: Encodable {
         main.addItem(withTitle:"关闭窗口", action:#selector(NSWindow.performClose(_:)), keyEquivalent:"w")
         main.addItem(withTitle:"隐藏 GunZ", action:#selector(NSApplication.hide(_:)), keyEquivalent:"h")
         main.addItem(withTitle:"退出 GunZ", action:#selector(NSApplication.terminate(_:)), keyEquivalent:"q")
+        let editItem=NSMenuItem()
+        let edit=NSMenu(title:"编辑")
+        bar.addItem(editItem)
+        editItem.submenu=edit
+        for (title,action,key) in [("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
+            edit.addItem(withTitle:title,action:Selector(action),keyEquivalent:key)
+        }
         NSApp.mainMenu=bar
         let config=WKWebViewConfiguration()
         if checkInstall, #available(macOS 14.0,*) { config.preferences.inactiveSchedulingPolicy = .none }
@@ -379,8 +403,9 @@ struct Catalog: Encodable {
             try source.openDatabase()
             library.scan(source.assets)
             scanSkins()
+            source.weapons.scan()
             let index = library.maps.firstIndex(where:{$0.file == selected?.file}) ?? 0
-            let catalog = Catalog(skins:skins,skinIndex:skinIndex,maps:library.maps, problems:library.problems,
+            let catalog = Catalog(weapons:source.weapons.catalog,skins:skins,skinIndex:skinIndex,maps:library.maps, problems:library.problems,
                 overrides:library.overrides.keys.sorted(), selection:index, useOverrides:useOverrides, message:notice)
             let json = String(decoding:try JSONEncoder().encode(catalog),as:UTF8.self)
             notice = ""
@@ -389,6 +414,26 @@ struct Catalog: Encodable {
                 log("LOBBY " + json)
                 if let err {log(err.localizedDescription);exit(3)}
                 if self.tested {log("Standalone runtime ready. Lobby restored.");exit(0)}
+                if let expected=ProcessInfo.processInfo.environment["GUNZ_TEST_WEAPON"],
+                   self.source.weapons.choice.id != expected {
+                    guard self.source.weapons.catalog.files.contains(expected) else {exit(4)}
+                    self.view.callAsyncJavaScript("""
+                        document.getElementById('weapon').click();
+                        Array.from(document.querySelectorAll('#weaponList button')).find(b=>b.title===expected).click();
+                        const apply=document.getElementById('weaponApply');
+                        for(let i=0;i<100 && apply.disabled;i++)await new Promise(r=>setTimeout(r,50));
+                        if(apply.disabled)throw Error(document.getElementById('weaponStatus').textContent);
+                        apply.click();
+                        """,arguments:["expected":expected],in:nil,in:.page) { result in
+                            if case .failure(let error)=result {log(error.localizedDescription);exit(4)}
+                    }
+                    return
+                }
+                if checkLG {
+                    guard let row = self.source.library.maps.firstIndex(where:{$0.name.lowercased()=="thunderstruck"}) else {exit(4)}
+                    self.view.evaluateJavaScript("document.querySelectorAll('#maps button')[\(row)].click();document.getElementById('lg-mode').click()")
+                    return
+                }
                 let row = Int(ProcessInfo.processInfo.environment["GUNZ_TEST_ROW"] ?? "0") ?? 0
                 if let test = ProcessInfo.processInfo.environment["GUNZ_TEST_SKIN"], let id=Int(test) {
                     self.view.evaluateJavaScript("document.getElementById('skin').click(); document.querySelectorAll('#skinList button')[\(id)].click()") { _,error in
@@ -400,7 +445,7 @@ struct Catalog: Encodable {
             }
         } catch {window.title="GunZ · 无法读取内置 Town.data"}
     }
-    func play(_ map:LocalMap, openConsole:Bool = false) {
+    func play(_ map:LocalMap, openConsole:Bool = false, challenge:Bool = false) {
         do {
             if skinIndex != 0 && source.skinData == nil { try selectSkin(skinIndex) }
         } catch {
@@ -423,6 +468,7 @@ struct Catalog: Encodable {
         ready = false
         var url=URLComponents(string:"gunzlocal://town/GunzWasm.html?server_mode=local")!
         url.queryItems!.append(URLQueryItem(name:"map",value:map.name))
+        if challenge && map.name.lowercased()=="thunderstruck" {url.queryItems!.append(URLQueryItem(name:"lg",value:"1"))}
         if openConsole {url.queryItems!.append(URLQueryItem(name:"console",value:"1"))}
         window.title="GunZ · " + map.name + "     Esc 设置与控制台   ·   ⌘L 返回大厅"
         navigate(url.url!)
@@ -443,7 +489,7 @@ struct Catalog: Encodable {
     }
     @objc func reloadGame() {
         if currentURL == lobby {refresh()}
-        else if let map=selected {play(map)}
+        else if let map=selected {play(map,challenge:currentURL.query?.contains("lg=1")==true)}
     }
     func webView(_ webView:WKWebView, didFinish navigation:WKNavigation!) {
         if currentURL == lobby && webView.url == lobby {refresh()}
@@ -483,6 +529,9 @@ struct Catalog: Encodable {
             switch value {
             case "refresh": refresh()
             case "maps": openMaps()
+            case "weapon-import": importWeapon()
+            case "weapons":
+                if let folder=try? source.weapons.folder() {NSWorkspace.shared.open(folder)}
             case "skins":
                 try? FileManager.default.createDirectory(at:wardrobe.folder,withIntermediateDirectories:true)
                 NSWorkspace.shared.open(wardrobe.folder)
@@ -490,10 +539,22 @@ struct Catalog: Encodable {
             case "overrides:on": useOverrides=true
             case "overrides:off": useOverrides=false
             default:
+                if value.hasPrefix("weapon:") {
+                    do {
+                        try source.weapons.select(String(value.dropFirst(7)))
+                        weaponReply("selected")
+                        if checkInstall {refresh()}
+                    }
+                    catch {weaponReply(error:"皮肤已移走，请刷新后重试。")}
+                    return
+                }
                 if value.hasPrefix("skin:"), let i=Int(value.dropFirst(5)) { chooseSkin(i); return }
                 if value.hasPrefix("console:"), let i=Int(value.dropFirst(8)), source.library.maps.indices.contains(i) {
                     play(source.library.maps[i],openConsole:true)
                     return
+                }
+                if value.hasPrefix("challenge:"), let i=Int(value.dropFirst(10)), source.library.maps.indices.contains(i) {
+                    play(source.library.maps[i],challenge:true)
                 }
                 if value.hasPrefix("play:"), let i=Int(value.dropFirst(5)), source.library.maps.indices.contains(i) {
                     play(source.library.maps[i])
@@ -502,7 +563,7 @@ struct Catalog: Encodable {
             return
         }
         switch value {
-        case "capture": window.capture()
+        case "capture": if !checkInstall {window.capture()}
         case "release": window.releaseMouse()
         case "lobby": showLobby()
         case "failed": fail("地图或游戏资源不兼容")
@@ -511,8 +572,25 @@ struct Catalog: Encodable {
             ready = true
             if checkInstall {
                 DispatchQueue.main.asyncAfter(deadline:.now()+1.0) {
-                    self.view.evaluateJavaScript("typeof Module._WasmLocalMachineGun === 'undefined' && !document.querySelector('#gz-open-armory') && document.getElementById('canvas').width > 0 && !document.getElementById('launch-overlay') && !!Module.HEAPU8 && !document.getElementById('status').textContent.includes('Exception')") { ok,error in
+                    let verifyWeapon=ProcessInfo.processInfo.environment["GUNZ_TEST_WEAPON"] != nil
+                    let weaponCheck=verifyWeapon ? "window.weaponLoaded===window.localWeapons.choice.id && " : ""
+                    self.view.evaluateJavaScript(weaponCheck+"typeof Module._WasmLocalMachineGun === 'undefined' && !document.querySelector('#gz-open-armory') && document.getElementById('canvas').width > 0 && !document.getElementById('launch-overlay') && !!Module.HEAPU8 && !document.getElementById('status').textContent.includes('Exception')") { ok,error in
                         guard ok as? Bool == true else {exit(3)}
+                        if verifyWeapon {log("WEAPON " + self.source.weapons.choice.id)}
+                        if checkLG {
+                            self.view.evaluateJavaScript("document.querySelector('#lg-panel').open && Module._PracticeGet(30)===1 && (document.querySelector('#lg-go').click(), Module._PracticeGet(30)===2)") { started,_ in
+                                guard started as? Bool == true else {log("LG start failed");exit(4)}
+                                DispatchQueue.main.asyncAfter(deadline:.now()+4) {
+                                    self.view.evaluateJavaScript("Module._PracticeGet(30)===3 && Module._PracticeGet(31)<60000 && !document.querySelector('#lg-hud').hidden") { live,_ in
+                                        guard live as? Bool == true else {log("LG timer failed");exit(4)}
+                                        log("LG Ready -> Countdown -> Live OK")
+                                        self.tested = true
+                                        self.showLobby()
+                                    }
+                                }
+                            }
+                            return
+                        }
                         self.tested = true
                         self.showLobby()
                     }

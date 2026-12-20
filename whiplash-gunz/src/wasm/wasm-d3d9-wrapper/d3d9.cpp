@@ -198,6 +198,8 @@ static const char* fragment_shader_source = R"(
     precision mediump float;
     out vec4 out_color;
     uniform int u_map_quality;
+    uniform float u_white_texture;
+    uniform bool u_white_color;
     in vec4 v_color;
     in vec2 v_texcoord;
     in vec2 v_texcoord1;
@@ -317,7 +319,7 @@ static const char* fragment_shader_source = R"(
             stage0_alpha = alphaArg1.a * alphaArg2.a;
         }
 
-        // Pure white material. Ignore coloured lighting, texture RGB and fog.
+        // White base with optional diffuse detail. Ignore coloured lighting and fog.
         // Alpha still defines cut-outs. Optional neutral lighting shows geometry.
         if (u_map_quality >= 4) {
             float value = u_map_quality == 6 ? 0.68 : 1.0;
@@ -339,7 +341,13 @@ static const char* fragment_shader_source = R"(
 #ifdef USE_ALPHA_TEST
             if (stage0_alpha < u_alpha_ref / 255.0) discard;
 #endif
-            out_color = vec4(vec3(value), stage0_alpha);
+            vec3 material = vec3(1.0);
+            if (u_map_quality != 6 && u_use_texture && u_white_texture > 0.0) {
+                vec3 albedo = tex_color.rgb;
+                if (!u_white_color) albedo = vec3(dot(albedo, vec3(0.2126,0.7152,0.0722)));
+                material = mix(material, albedo, u_white_texture);
+            }
+            out_color = vec4(material * value, stage0_alpha);
             return;
         }
 
@@ -409,6 +417,8 @@ struct VariantUniforms {
     GLint texture_unit         = -1;
     GLint texture_lm_unit      = -1;
     GLint map_quality          = -1;
+    GLint white_texture        = -1;
+    GLint white_color          = -1;
     GLint use_texture          = -1;
     GLint use_lightmap         = -1;
     GLint clip_plane           = -1;
@@ -573,6 +583,8 @@ struct UniformCache {
     int   stage0_alphaarg2   = DIRTY_I;
     int   stage1_op          = DIRTY_I;
     int   map_quality        = DIRTY_I;
+    float white_texture      = DIRTY_F;
+    int   white_color        = DIRTY_I;
     int   use_texture        = DIRTY_I;
     int   use_lightmap       = DIRTY_I;
     int   use_tex_matrix     = DIRTY_I;
@@ -787,6 +799,8 @@ static VariantUniforms GetUniformLocations(GLuint prog) {
     U.texture_unit     = glGetUniformLocation(prog, "u_texture");
     U.texture_lm_unit  = glGetUniformLocation(prog, "u_texture_lm");
     U.map_quality      = glGetUniformLocation(prog, "u_map_quality");
+    U.white_texture    = glGetUniformLocation(prog, "u_white_texture");
+    U.white_color      = glGetUniformLocation(prog, "u_white_color");
     U.use_texture      = glGetUniformLocation(prog, "u_use_texture");
     U.use_lightmap     = glGetUniformLocation(prog, "u_use_lightmap");
     U.clip_plane       = glGetUniformLocation(prog, "u_clip_plane");
@@ -904,6 +918,10 @@ static const VariantUniforms* ActivateVariant(const ShaderKey& key) {
         g_ucache = UniformCache{};  // reset ALL cached uniform values — critical!
     }
     uni1i(U->map_quality, g_ucache.map_quality, LocalMap::current);
+    if (LocalMap::current == LocalMap::WhiteShaded || LocalMap::current == LocalMap::WhiteFlat) {
+        uni1f(U->white_texture, g_ucache.white_texture, LocalMap::textureStrength);
+        uni1i(U->white_color, g_ucache.white_color, LocalMap::textureColor);
+    }
     return U;
 }
 

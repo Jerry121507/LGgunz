@@ -73,6 +73,13 @@ try {
   await page.waitForSelector('#gz-laser',{state:'hidden'});
   await page.keyboard.press('F2');
   await click('#gz-lobby');
+  await click('#lg-mode');
+  await page.waitForSelector('#lg-panel[open]',{timeout:90000});
+  await click('#lg-go');
+  await page.waitForFunction(()=>Module._PracticeGet(30)===3);
+  assert.ok(await page.evaluate(()=>Module._PracticeGet(31)>0));
+  console.log('LG challenge started');
+  await page.keyboard.press('F3');
   await click('#maps button:has-text("Town")');
   await click('#play');
   await page.waitForURL(/map=Town/);

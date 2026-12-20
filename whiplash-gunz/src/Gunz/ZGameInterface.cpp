@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #ifdef __EMSCRIPTEN__
 #include <emscripten/html5.h>
+#include "../wasm/LGChallenge.h"
 #include <set>
 #include <vector>
 #include <map>
@@ -3366,6 +3367,9 @@ void ZGameInterface::ChangeParts(int key)
 
 void ZGameInterface::ChangeWeapon(ZChangeWeaponType nType)
 {
+#ifdef __EMSCRIPTEN__
+    if (Practice::LG::round.phase != Practice::LG::Free) return;
+#endif
 	ZMyCharacter* pChar = g_pGame->m_pMyCharacter;
 
 	if (pChar->m_pVMesh == NULL) return;

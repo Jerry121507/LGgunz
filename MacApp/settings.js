@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const lobby = location.pathname === '/Lobby.html';
+const lobby = window.LGWeb?.lobby ?? (location.pathname === '/Lobby.html');
 const send = message => window.webkit.messageHandlers.gameHost.postMessage(message);
 const byId = id => document.getElementById(id);
 const sections = [
@@ -32,7 +32,7 @@ const sizes=['auto','800x600','1024x768','1280x720','1280x800','1440x900','1600x
 const styles={original:'原版动态',cross:'十字',gap:'空心十字',dot:'圆点',ring:'圆环',hybrid:'环形靶心',off:'关闭'};
 const colors=['#72ff9a','#ffffff','#5be5ff','#ffdb62','#ff574c','#f888ff'];
 const mapLevels=['原版','中','低','极低','纯白模型'];
-const mapNotes=['保留地图原有的纹理和光影。','减少远处的纹理细节。','进一步柔化墙面和地面纹理。','Archetype · 用色块和明暗表现地图。','关闭明暗后，地图表面将呈纯白色。'];
+const mapNotes=['保留地图原有的纹理和光影。','减少远处的纹理细节。','进一步柔化墙面和地面纹理。','Archetype · 用色块和明暗表现地图。','纹理为 0% 时仅显示白模。'];
 // Original 10 × 12 arena numerals. Drawing the counters with even-odd paths
 // keeps the same weight at small sizes on both standard and Retina panels.
 const digits=[
@@ -404,13 +404,15 @@ function renderDamage(){
     burst();
 }
 
-const defaults = {...damageDefaults,showHitbox:false,mapQuality:0,whiteShade:true,healthOnly:false,firstPerson:false,centerShot:false,centerGun:false,fov:70,gunX:0,gunY:0,gunRoll:0,hideHands:false,frameRate:window.localSettings?.rateAvailable===false?60:120,resolution:'auto',scale:125,fps:false,sensitivity:100,invert:false,music:30,effects:30,
-    theme:'#e4e4e4',shape:'original',color:colors[0],size:24,keys:Object.fromEntries(bindings.map(([id,,key])=>[id,key]))};
+const defaults = {...damageDefaults,showHitbox:false,mapQuality:0,whiteShade:true,whiteTexture:0,whiteColor:false,healthOnly:false,firstPerson:false,centerShot:false,centerGun:false,fov:70,gunX:0,gunY:0,gunZ:0,gunRoll:0,hideHands:false,frameRate:window.localSettings?.rateAvailable===false?60:120,resolution:'auto',scale:125,fps:false,sensitivity:100,invert:false,music:30,effects:30,
+    theme:'#e4e4e4',panelTransparency:15,shape:'original',color:colors[0],size:24,keys:Object.fromEntries(bindings.map(([id,,key])=>[id,key]))};
 function validate(s){
     const prefs=structuredClone(defaults);
-    for(const k of ['fps','invert','firstPerson','centerShot','centerGun','healthOnly','whiteShade','hideHands','damageOn','mistOn','showHitbox']) if(typeof s[k]==='boolean') prefs[k]=s[k];
-    for(const [k,min,max] of [['mapQuality',0,mapLevels.length-1],['fov',60,110],['gunX',-20,20],['gunY',-15,15],['gunRoll',-90,90],['scale',50,200],['sensitivity',5,300],['music',0,100],['effects',0,100],['size',6,64],['damageGap',0,96],['damageSize',7,36],['damageTime',4,20],['mistSize',25,250],['mistDensity',0,100]])
+    for(const k of ['fps','invert','firstPerson','centerShot','centerGun','healthOnly','whiteShade','whiteColor','hideHands','damageOn','mistOn','showHitbox']) if(typeof s[k]==='boolean') prefs[k]=s[k];
+    for(const [k,min,max] of [['panelTransparency',0,100],['mapQuality',0,mapLevels.length-1],['fov',60,110],['whiteTexture',0,100],['scale',50,200],['sensitivity',5,300],['music',0,100],['effects',0,100],['size',6,64],['damageGap',0,96],['damageSize',7,36],['damageTime',4,20],['mistSize',25,250],['mistDensity',0,100]])
         if(Number.isInteger(s[k]) && s[k]>=min && s[k]<=max) prefs[k]=s[k];
+    for(const key of ['gunX','gunY','gunZ','gunRoll'])
+        if(validGrip(key,s[key]))prefs[key]=s[key];
     if(Object.hasOwn(damageStyles,s.damageStyle)) prefs.damageStyle=s.damageStyle;
     if(Object.hasOwn(damageModes,s.damageDensity)) prefs.damageDensity=s.damageDensity;
     if(s.mistSource==='custom')prefs.mistSource='custom';
@@ -429,10 +431,11 @@ function validate(s){
     if(typeof s.theme==='string' && /^#[a-f0-9]{6}$/i.test(s.theme)) prefs.theme=s.theme.toLowerCase();
     const keys=Object.keys(prefs.keys).map(id=>s.keys?.[id]);
     if(keys.every(allowed) && new Set(keys).size===keys.length) prefs.keys=Object.fromEntries(bindings.map(([id],i)=>[id,keys[i]]));
+    prefs.lgBest=Number.isInteger(s.lgBest) && s.lgBest>0 && s.lgBest<=6000 ? s.lgBest : 0;
     return prefs;
 }
 const p=window.gunzPrefs=validate(window.localSettings||{});
-let practice;
+let practice,challenge;
 let modal, current=lobby?'appearance':'video', binding=null, ready=false, recapture=false, blockedClick=false;
 const formatted = dims=>dims.join(' × ');
 function base(){
@@ -517,10 +520,10 @@ function applyEngine(rebind){
     return n;
 }
 function applyMapQuality(){
-    if(ready) Module._WasmMapQuality(p.mapQuality,+p.whiteShade);
+    if(ready) Module._WasmMapQuality(p.mapQuality,+p.whiteShade,p.whiteTexture,+p.whiteColor);
 }
 function applyView(){
-    if(ready) Module._WasmLocalView(+p.firstPerson,p.fov,p.gunX,p.gunY,+p.hideHands,p.gunRoll,p.centerShot?(p.centerGun?2:1):0);
+    if(ready) Module._WasmLocalView(+p.firstPerson,p.fov,p.gunX,p.gunY,+p.hideHands,p.gunRoll,p.centerShot?(p.centerGun?2:1):0,p.gunZ);
 }
 function chooseView(firstPerson){
     if(p.firstPerson===firstPerson)return;
@@ -538,6 +541,10 @@ window.enterPractice=()=>{
     applyEngine(true);
     syncHUD();
     updateSize();
+    if(Module._PracticeGet(4)>=0 && Module._LGStart){
+        byId('gz-lg').hidden=false;
+        if(new URLSearchParams(location.search).get('lg')==='1') challenge.prepare();
+    }
 };
 function applyHitbox(){
     if(ready) Module._WasmShowHitbox(+p.showHitbox);
@@ -595,7 +602,7 @@ function resumeGame(){
     }
 }
 function close(){
-    if(document.activeElement===byId('gz-hex')) document.activeElement.blur();
+    if(document.activeElement?.matches('#gz-hex,[data-grip]')) document.activeElement.blur();
     releaseBinding();
     modal.classList.remove('gz-adjusting');
     if(current==='console' && !lobby) practice.leave();
@@ -611,6 +618,7 @@ function pauseInputs(wasCaptured=false){
     window.optionsOpen=true;
 }
 window.toggleOptions=(wasCaptured=false)=>{
+    if(challenge?.panel.open)return;
     if(!modal) return;
     if(binding){releaseBinding();byId('gz-note').textContent='已取消改键。';return}
     if(modal.open){close();return}
@@ -623,6 +631,7 @@ window.toggleOptions=(wasCaptured=false)=>{
     else byId('gz-done').focus({preventScroll:true});
 };
 window.togglePractice=(wasCaptured=false)=>{
+    if(challenge?.panel.open || challenge?.active){window.toggleOptions(wasCaptured);return}
     if(!modal)return;
     if(modal.open && current==='console'){close();return}
     if(modal.open){switchSection('console');return}
@@ -631,6 +640,11 @@ window.togglePractice=(wasCaptured=false)=>{
 };
 addEventListener('keydown',e=>{
     if(!modal) return;
+    if(challenge?.panel.open){
+        e.stopImmediatePropagation();
+        if(e.key==='Escape'){e.preventDefault();send('lobby')}
+        return;
+    }
     if(!lobby && ready && !modal.open && e.code==='KeyV' && !e.metaKey && !e.ctrlKey &&
        !e.altKey && !e.isComposing && !window.textInputActive && !Object.values(p.keys).includes('KeyV')){
         e.preventDefault();e.stopImmediatePropagation();
@@ -644,14 +658,14 @@ addEventListener('keydown',e=>{
     }
     if(!modal.open) return;
     if(!lobby && current==='console' && e.target===byId('gz-command')) practice.key(e);
-    if(e.target===byId('gz-hex') && e.key==='Enter'){e.preventDefault();e.target.blur()}
+    if(e.target.matches?.('#gz-hex,[data-grip]') && e.key==='Enter' && !e.isComposing){e.preventDefault();e.target.blur()}
     e.stopImmediatePropagation();
     if(binding){
         e.preventDefault();
         if(!e.repeat && !e.metaKey) bind(e.code);
     }
 },true);
-addEventListener('keyup',e=>{if(modal?.open)e.stopImmediatePropagation()},true);
+addEventListener('keyup',e=>{if(challenge?.panel.open || modal?.open)e.stopImmediatePropagation()},true);
 addEventListener('mousedown',e=>{
     blockedClick=false;
     if(!binding || e.target.closest('#gz-close, #gz-done, #gz-lobby, #gz-reset, [data-tab]')) return;
@@ -664,6 +678,38 @@ addEventListener('contextmenu',e=>{if(modal?.open)e.preventDefault()},true);
 const glyph=path=>'<svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none"><path d="'+path+'"/></svg>';
 function slider(id,label,min,max,step=1){
     return '<label class="gz-row"><span>'+label+'</span><input id="gz-'+id+'" type="range" min="'+min+'" max="'+max+'" step="'+step+'" data-setting="'+id+'"><output id="gz-value-'+id+'"></output></label>';
+}
+// The range is a convenient drag span, independent of the stored value.
+function validGrip(key,n){
+    return Number.isFinite(n) && (key==='gunRoll' || Number.isFinite(Math.fround(n)));
+}
+function gripSlider(key,label,span,unit){
+    return `<div class="gz-row gz-offset">
+        <label for="gz-${key}">${label}</label>
+        <input id="gz-${key}" type="range" min="-${span}" max="${span}" data-span="${span}" data-setting="${key}">
+        <label class="gz-numeric"><input type="text" inputmode="decimal" autocomplete="off" spellcheck="false"
+            id="gz-value-${key}" data-grip="${key}" aria-label="${label}数值" aria-describedby="gz-view-note"><b>${unit}</b></label>
+    </div>`;
+}
+function bindGrip(input){
+    const key=input.dataset.grip;
+    let before;
+    input.onfocus=()=>{before=p[key];input.select()};
+    input.oninput=()=>{
+        const text=input.value.trim().replace('−','-').replace(',','.');
+        const value=Number(text);
+        const ok=/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(text) && validGrip(key,value);
+        input.setAttribute('aria-invalid',String(!ok));
+        if(ok){p[key]=value;render();applyView()}
+    };
+    input.onblur=()=>{
+        if(input.getAttribute('aria-invalid')==='true')p[key]=before;
+        input.removeAttribute('aria-invalid');
+        input.value=String(p[key]);
+        render();
+        if(p[key]!==before)save('view');
+        else applyView();
+    };
 }
 function toggle(id,label){
     return '<label class="gz-row"><span>'+label+'</span><input type="checkbox" class="gz-switch" id="gz-'+id+'" data-setting="'+id+'"></label>';
@@ -683,7 +729,9 @@ function applyTheme(){
     style.setProperty('--gz-light',light);
     style.setProperty('--gz-ink',ink);
     style.setProperty('--gz-tint',c+'35');
-    style.setProperty('--gz-primary',c===defaults.theme?'linear-gradient(115deg,#eee,#bababa)':c);
+    style.setProperty('--gz-primary',c);
+    // Fade only the backdrop of each panel, keeping its controls legible.
+    style.setProperty('--gz-panel-alpha',String((100-p.panelTransparency)/100));
     for(const chip of document.querySelectorAll('[data-theme]'))
         chip.setAttribute('aria-pressed',String(chip.dataset.theme===c));
     if(byId('gz-hex')) byId('gz-hex').value=c.toUpperCase();
@@ -692,7 +740,7 @@ window.customWallpaper=!!window.localSettings?.wallpaper;
 let importing=false;
 function refreshPhoto(){
     const custom=window.customWallpaper;
-    const url=custom?'/wallpaper.jpg?v='+Date.now():'/background.jpg';
+    const url=window.LGWeb ? window.LGWeb.photo(custom) : (custom?'/wallpaper.jpg?v='+Date.now():'/background.jpg');
     if(lobby){
         byId('coast').classList.toggle('custom',custom);
         byId('coast').src=url;
@@ -954,6 +1002,97 @@ function createConsole(){
  return {show,leave,submit,key};
 }
 
+// Time and contact come from simulation ticks, never from damage popups.
+function createLGChallenge(){
+    const read=n=>Module._PracticeGet(n);
+    const hud=document.createElement('div');
+    hud.id='lg-hud';hud.hidden=true;
+    hud.innerHTML='<div><b>LG</b><time></time><span>得分 <strong>0</strong></span><span>命中率 <strong>—</strong></span></div><i></i>';
+    const count=document.createElement('div');
+    count.id='lg-count';count.hidden=true;
+    const panel=document.createElement('dialog');
+    panel.id='lg-panel';
+    panel.innerHTML=`
+        <div class="lg-tag"><svg viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-13h-7z"/></svg> THUNDERSTRUCK <span>60 秒</span></div>
+        <h2>LG 挑战</h2>
+        <p></p><div class="lg-record"></div>
+        <div class="lg-buttons"><button id="lg-back">返回大厅</button><button id="lg-go">开始挑战</button></div>`;
+    document.body.append(hud,count,panel);
+    const time=hud.querySelector('time'), bar=hud.querySelector('i');
+    const [score,acc]=hud.querySelectorAll('strong');
+    const title=panel.querySelector('h2'), info=panel.querySelector('p'), record=panel.querySelector('.lg-record');
+    const go=byId('lg-go'), start=byId('gz-lg');
+    let active=false, frame=0;
+    const points=ms=>Math.min(6000,Math.round(ms/10));
+    const rate=(hit,fired)=>fired>0?(hit*100/fired).toFixed(1)+'%':'—';
+    const fmt=n=>n.toLocaleString('en-US');
+    function present(){
+        hud.hidden=count.hidden=true;
+        if(modal.open){recapture=false;close()}
+        pauseInputs();
+        send('release');
+        panel.showModal();
+        go.focus({preventScroll:true});
+    }
+    function prepare(){
+        if(!ready || !Module._LGStart(0))return;
+        if(current==='console')switchSection('video');
+        modal.querySelector('[data-tab=console]').hidden=true;
+        start.textContent='重新挑战';
+        active=true;
+        title.textContent='LG 挑战';
+        info.innerHTML='按住攻击键，让激光持续照中移动目标。<br>每命中 1 秒得 100 分，满分 6,000 分。';
+        record.textContent='无限弹药　·　手动瞄准　·　个人最佳 '+fmt(p.lgBest);
+        go.textContent='开始挑战';
+        present();
+    }
+    function tick(){
+        const phase=read(30), ms=read(31), hit=read(32), fired=read(33);
+        const value=points(hit), accuracy=rate(hit,fired);
+        if(phase===4){
+            const best=value>p.lgBest;
+            if(best){p.lgBest=value;save('lg')}
+            title.innerHTML=fmt(value)+' <small>分</small>';
+            info.innerHTML='<span>命中时长 <b>'+(hit/1000).toFixed(2)+' 秒</b></span><span>命中率 <b>'+accuracy+'</b></span>';
+            record.textContent=(best?'新纪录　·　':'')+'个人最佳 '+fmt(p.lgBest)+' 分';
+            go.textContent='再来一次';
+            present();
+            return;
+        }
+        if(phase!==2 && phase!==3)return;
+        const waiting=phase===2;
+        count.hidden=!waiting;
+        if(waiting)count.textContent=Math.max(1,Math.ceil(ms/1000));
+        const remain=waiting?60000:ms, seconds=Math.ceil(remain/1000);
+        const clock=seconds===60?'1:00':'0:'+String(seconds).padStart(2,'0');
+        if(time.textContent!==clock)time.textContent=clock;
+        if(score.textContent!==String(value))score.textContent=String(value);
+        if(acc.textContent!==accuracy)acc.textContent=accuracy;
+        bar.style.transform='scaleX('+(remain/60000)+')';
+        hud.classList.toggle('lg-last',remain<=10000);
+        frame=requestAnimationFrame(tick);
+    }
+    go.onclick=()=>{
+        if(!Module._LGStart(1))return;
+        panel.close();
+        window.optionsOpen=false;
+        byId('canvas').focus({preventScroll:true});
+        send('capture');
+        hud.hidden=false;
+        cancelAnimationFrame(frame);
+        tick();
+    };
+    start.onclick=()=>{
+        cancelAnimationFrame(frame);
+        recapture=false;
+        close();
+        prepare();
+    };
+    byId('lg-back').onclick=()=>send('lobby');
+    panel.oncancel=e=>{e.preventDefault();send('lobby')};
+    return {panel,prepare,get active(){return active}};
+}
+
 function mount(){
     modal=document.createElement('dialog');
     modal.id='gz-options';
@@ -994,6 +1133,7 @@ function mount(){
                 <small>JPG、PNG、HEIC 或 WebP，最大 64 MB</small>
             </div>
         </div>
+        ${slider('panelTransparency','面板透明度',0,100)}
         <div class="gz-row"><span>UI 主题色</span>
             ${Object.entries(themes).map(([v,name])=>'<button data-theme="'+v+'" style="background:'+v+'" title="'+name+'" aria-label="'+name+'"></button>').join('')}
         </div>
@@ -1010,8 +1150,10 @@ function mount(){
         </div>
         <div class="gz-map-info">
             <span id="gz-map-note" aria-live="polite"></span>
+            <label id="gz-color-row" hidden>彩色纹理<input type="checkbox" class="gz-switch" id="gz-whiteColor" data-setting="whiteColor"></label>
             <label id="gz-shade-row" hidden>白模明暗<input type="checkbox" class="gz-switch" id="gz-whiteShade" data-setting="whiteShade"></label>
         </div>
+        ${slider('whiteTexture','白模纹理强度',0,100)}
         <div class="gz-row"><span>角色状态显示</span>
             <div class="gz-rates gz-status" role="group" aria-label="角色状态显示">
                 <button data-status="full">左上角完整显示</button><button data-status="hp">底部仅显示血量</button>
@@ -1044,9 +1186,10 @@ function mount(){
                 <label class="gz-gun-only">只显示枪械<input type="checkbox" class="gz-switch" id="gz-hideHands" data-setting="hideHands"></label>
                 <button id="gz-grip-reset">重置位置和角度</button>
             </div>
-            ${slider('gunX','水平位置',-20,20)}
-            ${slider('gunY','垂直位置',-15,15)}
-            ${slider('gunRoll','枪械倾斜角度',-90,90)}
+            ${gripSlider('gunX','水平位置',20,'%')}
+            ${gripSlider('gunY','垂直位置',15,'%')}
+            ${gripSlider('gunZ','前后距离',20,'cm')}
+            ${gripSlider('gunRoll','枪械倾斜角度',90,'°')}
         </div>
         <div class="gz-view-hint"><kbd id="gz-view-key">V</kbd><span>练习中切换视角</span><span id="gz-view-note"></span></div>
     </div>
@@ -1117,7 +1260,7 @@ function mount(){
     </div>
     </div>
     <div class="gz-actions"><button id="gz-reset">恢复本页默认值</button>
-    ${lobby?'':'<button id="gz-lobby">返回大厅</button>'}
+    ${lobby?'':'<button id="gz-lg" hidden>LG 挑战</button><button id="gz-lobby">返回大厅</button>'}
     <button id="gz-done">${lobby?'完成':'继续练习'}<span>Esc</span></button></div>`;
     document.body.append(modal);
     mountAppearance();
@@ -1131,6 +1274,7 @@ function mount(){
         };
     }else{
         practice=createConsole();
+        challenge=createLGChallenge();
         byId('canvas-container').insertAdjacentHTML('beforeend','<div id="gz-damage-layer" aria-hidden="true"><div id="gz-damage-anchor" hidden></div></div>');
         mountDamageHUD();
         drawImpacts=impactPaint.mount();
@@ -1145,12 +1289,13 @@ function mount(){
     byId('gz-close').onclick=byId('gz-done').onclick=close;
     modal.oncancel=e=>{e.preventDefault();window.toggleOptions()};
     for(const el of modal.querySelectorAll('[data-tab]')) el.onclick=()=>switchSection(el.dataset.tab);
+    for(const el of modal.querySelectorAll('[data-grip]'))bindGrip(el);
     for(const el of modal.querySelectorAll('[data-setting]')){
         const key=el.dataset.setting;
         el.addEventListener(el.type==='range'||el.type==='color'?'input':'change',()=>{
             if(key==='fullscreen'){el.disabled=true;send('fullscreen:'+(el.checked?'on':'off'));return}
             p[key]=el.type==='checkbox'?el.checked:el.type==='range'?Number(el.value):el.value;
-            render();save(key==='whiteShade'?'quality':current);
+            render();save(['whiteShade','whiteTexture','whiteColor'].includes(key)?'quality':current);
         });
     }
     for(const button of modal.querySelectorAll('[data-status]')) button.onclick=()=>{
@@ -1186,17 +1331,16 @@ function mount(){
         byId('gz-note').textContent='正在录入，按 Esc 可取消。';
     };
     byId('gz-grip-reset').onclick=()=>{
-        p.gunX=defaults.gunX;
-        p.gunY=defaults.gunY;
-        p.gunRoll=defaults.gunRoll;
+        // In centered mode leave the hidden horizontal and roll settings intact.
+        for(const key of visibleGripKeys())p[key]=defaults[key];
         render();save('view');
     };
     if(!lobby){
         // Keep the native slider under the pointer while revealing the scene.
         const endPreview=()=>modal.classList.remove('gz-adjusting');
-        for(const el of modal.querySelectorAll('.gz-grip input[type=range]')){
+        for(const el of modal.querySelectorAll('.gz-grip input[type=range],#gz-whiteTexture')){
             el.addEventListener('pointerdown',e=>{
-                if(e.button===0 && p.firstPerson) modal.classList.add('gz-adjusting');
+                if(e.button===0 && (p.firstPerson || el.id==='gz-whiteTexture')) modal.classList.add('gz-adjusting');
             });
         }
         for(const event of ['pointerup','pointercancel','blur'])
@@ -1236,6 +1380,9 @@ function switchSection(section){
     }
     render();
 }
+function visibleGripKeys(){
+    return p.firstPerson && p.centerShot ? ['gunY','gunZ'] : ['gunX','gunY','gunZ','gunRoll'];
+}
 function render(){
     applyTheme();
     for(const button of modal.querySelectorAll('[data-map-level]'))
@@ -1243,6 +1390,8 @@ function render(){
     for(const button of modal.querySelectorAll('[data-status]'))
         button.setAttribute('aria-pressed',String((button.dataset.status==='hp')===p.healthOnly));
     byId('gz-shade-row').hidden=p.mapQuality!==4;
+    byId('gz-color-row').hidden=p.mapQuality!==4;
+    byId('gz-whiteTexture').closest('label').hidden=p.mapQuality!==4;
     byId('gz-map-note').textContent=mapNotes[p.mapQuality];
     const centered=p.firstPerson && p.centerShot;
     const view=p.firstPerson?'first':'third';
@@ -1250,16 +1399,25 @@ function render(){
         button.setAttribute('aria-pressed',String(button.dataset.view===view));
     byId('gz-center-options').hidden=!centered;
     modal.querySelector('.gz-grip').hidden=centered && !p.centerGun;
-    for(const k of ['gunX','gunRoll'])byId('gz-'+k).closest('label').hidden=centered;
-    byId('gz-grip-reset').hidden=centered;
+    for(const k of ['gunX','gunRoll'])byId('gz-'+k).closest('.gz-row').hidden=centered;
+    byId('gz-grip-reset').textContent=centered?'重置位置':'重置位置和角度';
     byId('gz-view-key').textContent=Object.values(p.keys).includes('KeyV')?'请先在按键页解除 V 的绑定':'V';
-    byId('gz-view-note').textContent=p.centerShot?'切换视角时保留居中射击。':!p.firstPerson?'持枪设置仅在第一人称下生效。':
-        lobby?'调整位置和角度时，枪口始终朝向准星。':'拖动预览，枪口始终朝向准星。';
-    byId('gz-grip-reset').disabled=p.gunX===0 && p.gunY===0 && p.gunRoll===0;
+    byId('gz-view-note').textContent=!p.firstPerson?'持枪设置仅在第一人称下生效。':
+        centered && !p.centerGun?'开启显示居中枪械后可调位置。':'前后距离可填小数，正值推远，负值拉近。';
+    byId('gz-grip-reset').disabled=visibleGripKeys().every(key=>p[key]===defaults[key]);
     for(const button of modal.querySelectorAll('[data-rate]'))
         button.setAttribute('aria-pressed',String(Number(button.dataset.rate)===p.frameRate));
     for(const el of modal.querySelectorAll('[data-setting]')){
         const key=el.dataset.setting;
+        if(el.dataset.span){
+            // Preserve the expanded span while dragging so the thumb stays under the pointer.
+            const span=Math.max(Number(el.dataset.span),Math.ceil(Math.abs(p[key])));
+            if((document.activeElement!==el && !el.matches(':active')) || span>Number(el.max)){
+                el.min=-span;el.max=span;
+            }
+            const input=byId('gz-value-'+key);
+            if(document.activeElement!==input)input.value=String(p[key]);
+        }
         if(el.type==='checkbox') el.checked=key==='fullscreen'?window.localFullScreen:p[key];
         else el.value=p[key];
         if(el.type==='range'){
@@ -1270,17 +1428,10 @@ function render(){
                 el.setAttribute('aria-valuetext',text);
                 continue;
             }
-            if(key==='gunRoll'){
-                const text=p[key]===0?'0°':(p[key]<0?'左倾 ':'右倾 ')+Math.abs(p[key])+'°';
-                byId('gz-value-'+key).textContent=text;
-                el.setAttribute('aria-valuetext',text);
-                continue;
-            }
-            if(key==='gunX'||key==='gunY'){
-                const side=key==='gunX'?(p[key]<0?'左':'右'):(p[key]<0?'下':'上');
-                const text=p[key]===0?'默认':side+' '+Math.abs(p[key])+'%';
-                byId('gz-value-'+key).textContent=text;
-                el.setAttribute('aria-valuetext',text);
+            if(el.dataset.span){
+                const side=key==='gunZ'?(p[key]<0?'拉近':'推远'):key==='gunY'?(p[key]<0?'下':'上'):(p[key]<0?'左':'右');
+                const unit=key==='gunZ'?' cm':key==='gunRoll'?'°':'%';
+                el.setAttribute('aria-valuetext',(p[key]?side:'')+Math.abs(p[key])+unit);
                 continue;
             }
             byId('gz-value-'+key).textContent=key==='sensitivity'?(p[key]/100).toFixed(2)+' ×':p[key]+(key==='size'?' px':key==='fov'?'°':'%');

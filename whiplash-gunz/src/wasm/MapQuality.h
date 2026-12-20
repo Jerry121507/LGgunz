@@ -6,6 +6,8 @@ namespace LocalMap {
 enum Quality { Original, Medium, Low, Archetype, WhiteShaded, WhiteFlat, Sky };
 inline Quality selected = Original;
 inline Quality current = Original;
+inline float textureStrength = 0.f;
+inline bool textureColor = false;
 
 struct Pass {
     Quality previous = current;

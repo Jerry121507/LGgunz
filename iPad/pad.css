@@ -1,0 +1,51 @@
+html,body{overscroll-behavior:none;-webkit-text-size-adjust:100%;-webkit-user-select:none;-webkit-touch-callout:none}
+body{touch-action:manipulation}
+button,input,select{-webkit-tap-highlight-color:transparent}
+input[type=text],input:not([type]){font-size:16px!important;-webkit-user-select:text}
+#root,#open,#skinOpen,.skinTools,#pad-hud[hidden],#pad-hud.pad-compact #pad-touch{display:none!important}
+#gz-options .gz-nav{overflow-x:auto;gap:.45em}
+#gz-options .gz-nav button{flex:none;padding-inline:.42em}
+#gz-options #pad-options .gz-row{height:3.1em}
+#gz-options #pad-reset{margin:.65em 0;min-height:2.6em;color:var(--gz-light,#fff);padding:0 1em;border:1px solid #fff3;border-radius:8px}
+#gz-options .gz-content{touch-action:pan-y}
+#gz-options input[type=range]{touch-action:none}
+#gz-options #gz-close,#dialog .close{min-width:42px;min-height:42px}
+#gz-options #gz-done span{display:none}
+#pad-hud{
+    position:fixed;inset:0;z-index:11000;touch-action:none;user-select:none;pointer-events:none;
+    --unit:calc(clamp(48px,8.35vmin,76px)*var(--size,1));
+    --bottom:max(4.5vh,calc(15px + env(safe-area-inset-bottom)));
+    --attack-bottom:max(16vh,var(--bottom));
+    --side:max(4vw,env(safe-area-inset-right));--alpha:.68;--size:1;
+    color:white;font:500 12px -apple-system,'PingFang SC',sans-serif;
+}
+#pad-surface{position:absolute;inset:0;pointer-events:auto;touch-action:none}
+#pad-hud button,#pad-stick{
+    appearance:none;box-sizing:border-box;position:absolute;pointer-events:auto;touch-action:none;user-select:none;
+    width:var(--unit);height:var(--unit);border-radius:50%;border:1.3px solid #fff9;
+    background:linear-gradient(150deg,#303641c9,#0d1016bf);color:white;display:flex;
+    align-items:center;justify-content:center;flex-direction:column;gap:3px;padding:0;
+    box-shadow:inset 0 0 0 3px #0001,0 2px 6px #0003;opacity:var(--alpha);
+    font:600 clamp(10px,1.35vmin,13px)/1.1 -apple-system,'PingFang SC',sans-serif;
+}
+#pad-hud svg{width:39%;height:39%;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+#pad-hud button.pressed,#pad-hud button:active{color:#12151a;opacity:.95;background:#fafafa}
+#pad-menu{position:absolute;top:max(14px,env(safe-area-inset-top));right:var(--side);display:flex;gap:9px}
+#pad-menu button{position:relative;width:46px;height:44px;background:#0e1119bf;opacity:.94;border:1px solid #fff5;border-radius:14px}
+#pad-menu svg{width:23px;height:23px}
+#pad-stick{width:calc(2.55 * var(--unit));height:calc(2.55 * var(--unit));left:max(6vw,env(safe-area-inset-left));bottom:calc(var(--bottom) + .55 * var(--unit));background:radial-gradient(circle,#1115 36%,#191e2869 37%,#1016206b 65%,#ffffff18 66%);border:1.5px solid #fffa}
+#pad-stick i{width:41%;height:41%;background:linear-gradient(120deg,#fffe,#e4ebf9a8);border:2px solid #fffb;border-radius:50%;box-shadow:0 2px 8px #0005}
+#pad-stick.pressed{opacity:1}
+#pad-hud [data-action=UseWeapon]{height:calc(1.43 * var(--unit));width:calc(1.43 * var(--unit));bottom:calc(var(--attack-bottom) + 1.33 * var(--unit));right:calc(var(--side) + 1.07 * var(--unit));border:2px solid #fffe;opacity:min(1,calc(var(--alpha) + .14))}
+#pad-hud [data-action=UseWeapon] svg{width:47%;height:47%}
+#pad-hud [data-action=Jump]{bottom:calc(var(--attack-bottom) + .44 * var(--unit));right:var(--side)}
+#pad-hud [data-action=UseWeapon2]{bottom:calc(var(--attack-bottom) + 2.67 * var(--unit));right:var(--side)}
+#pad-hud [data-action=Reload]{bottom:var(--attack-bottom);right:calc(var(--side) + 1.49 * var(--unit))}
+#pad-hud [data-action=NextWeapon]{bottom:calc(var(--attack-bottom) + .51 * var(--unit));right:calc(var(--side) + 2.86 * var(--unit))}
+#pad-hud [data-action=MeleeWeapon],#pad-hud [data-action=PrimaryWeapon]{width:calc(1.35 * var(--unit));height:calc(.83 * var(--unit));border-radius:15px;bottom:var(--bottom);left:calc(50% - 1.42 * var(--unit))}
+#pad-hud [data-action=PrimaryWeapon]{left:calc(50% + .07 * var(--unit))}
+#pad-hud.pad-compact #pad-view{display:none}
+body:has(#gz-options[open]) #pad-hud{display:none}
+#pad-hud [data-action=PrimaryWeapon],#pad-hud [data-action=MeleeWeapon]{min-height:44px}
+#pad-hud [data-action]{min-width:44px;min-height:44px}
+@media (max-aspect-ratio:7/5){#pad-hud{--unit:max(45px,calc(7.25vmin * var(--size,1)))}}

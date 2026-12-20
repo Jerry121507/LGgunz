@@ -3,50 +3,51 @@
     --accent:var(--gz-light,#f2f2f2);
     --line:#ffffff2e;
     --muted:#bababa;
-    --panel:linear-gradient(145deg,#222222df,#0b0b0bee 76%);
-    --primary:var(--gz-primary,linear-gradient(115deg,#eee,#bababa));
+    --primary:var(--gz-primary,#e4e4e4);
     --pad:clamp(20px,3.8vw,72px);font:clamp(13px,1.22vw,17px) -apple-system,"PingFang SC",sans-serif;color:#fafafa;background:#0c0c0c}
 *{box-sizing:border-box}
 body{margin:0;display:flex;flex-direction:column;height:100vh;overflow:hidden;isolation:isolate;user-select:none}
-#coast,#preview,#veil{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
+#coast,#preview{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1}
 #coast{object-position:center 34%}
 #coast.custom{object-position:center}
-#veil{background:linear-gradient(180deg,#0003,transparent 23%,transparent 55%,#0006)}
 button{color:inherit;border:0;background:transparent;font:inherit;cursor:pointer;display:flex;align-items:center;gap:.65em;padding:0;transition:background .15s,color .15s}
-button:hover{color:#fff;text-shadow:0 0 12px #fff8}
+button:hover{color:#fff}
 button:focus-visible,input:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 button:active{opacity:.82}
 svg{width:1.28em;height:1.28em;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* Keep text from the underlying menu out of transparent dialogs. */
+body:has(#dialog[open],#gz-options[open]) > :is(header,main,#notice){visibility:hidden}
 header,section{display:flex;align-items:center}
-header,aside{border:1px solid #ffffff36;background:var(--panel);backdrop-filter:blur(16px);box-shadow:0 10px 32px #0003;border-radius:.8em}
+header,aside{background:var(--gz-panel);border-radius:.5em}
 header{margin:clamp(18px,4vh,58px) var(--pad) 0 auto;padding:.34em;gap:.22em;font-size:.95em}
-header button{padding:.68em .95em;border-radius:.5em}
-header button:hover,#options{background:#ffffff12;color:var(--accent)}
-#options:hover{background:#ffffff26}
+header button{padding:.64em .9em;border-radius:.3em}
+header button:hover{background:#ffffff17}
 header button svg{color:var(--accent)}
 .space{flex:1}
 main{flex:1;min-height:0;display:flex;align-items:flex-end;justify-content:space-between;padding:1.6em var(--pad) clamp(22px,6vh,90px)}
-aside{width:clamp(188px,19vw,268px);max-height:100%;display:flex;flex-direction:column;padding:0 1em}
-section{height:3.55em;gap:.7em;border-bottom:1px solid var(--line);flex:none}
+aside{width:clamp(205px,19vw,268px);max-height:100%;display:flex;flex-direction:column;padding:0 1em}
+section{height:3.15em;gap:.7em;flex:none}
 section strong{font-size:1.02em;letter-spacing:.05em}
 #total{font:.85em ui-monospace,Menlo,monospace;color:var(--muted)}
 #refresh{padding:.55em;margin-right:-.45em}
-#maps{overflow:auto;min-height:0;max-height:35vh;margin:.82em -.32em;padding:0 .32em;scrollbar-width:thin}
-#maps button{width:100%;min-height:3em;border:1px solid transparent;border-radius:.25em;padding:0 .7em;gap:.65em;background:#ffffff08}
-#maps button+button{margin-top:.4em}
-#maps button:hover{background:#ffffff17}
-#maps [aria-pressed=true]{color:var(--accent);border-color:#ffffff52;background:linear-gradient(96deg,var(--gz-tint,#ffffff30),#ffffff0d);box-shadow:inset 3px 0 var(--accent)}
+#maps{overflow:auto;min-height:0;max-height:35vh;margin:0 -.32em .58em;padding:0 .32em;scrollbar-width:thin}
+#maps button{width:100%;min-height:2.8em;border-radius:.3em;padding:0 .7em;gap:.65em}
+#maps button+button{margin-top:.16em}
+#maps button[aria-pressed=false]:hover{background:#ffffff17}
+#maps [aria-pressed=true]{color:var(--gz-ink);background:var(--primary)}
 #maps strong{font-size:1em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.015em}
 #maps span,#files span,#open span{margin-left:auto;font-size:.86em;color:var(--muted);white-space:nowrap}
-#maps [aria-pressed=true] span,#files.warn span{color:var(--accent)}
-#open,#files{width:100%;font-size:.91em;height:3.25em;flex:none;border-top:1px solid var(--line);text-align:left}
+#maps [aria-pressed=true] span{color:inherit}
+#files.warn span{color:#ffc99a}
+#open,#files{width:100%;font-size:.91em;height:3.06em;flex:none;text-align:left}
+#open{border-top:1px solid var(--line)}
 #open span{font-size:1.3em}
-#play{transition:transform .15s,filter .15s;font-size:1.22em;font-weight:700;letter-spacing:.08em;background:var(--primary);color:var(--gz-ink,#101010);border-radius:.5em;justify-content:space-between;height:3.35em;width:12.4em;padding:0 1.55em;box-shadow:0 6px 26px #00000070,inset 0 1px #fff5;white-space:nowrap}
-#play:hover{filter:brightness(1.1);text-shadow:none;transform:translateY(-1px)}
+#play{transition:filter .15s;font-size:1.15em;font-weight:650;letter-spacing:.05em;background:var(--primary);color:var(--gz-ink,#101010);border-radius:.4em;justify-content:space-between;height:3.26em;width:12.4em;padding:0 1.25em;white-space:nowrap}
+#play:hover{filter:brightness(1.1)}
 #play svg{stroke-width:2}
-dialog,#notice{background:#191919;border:1px solid #ffffff38;border-radius:.55em;padding:1.8em;color:inherit;box-shadow:0 18px 70px #0007}
+dialog,#notice{background:var(--gz-panel);border:0;border-radius:.5em;padding:1.8em;color:inherit}
 dialog{width:min(90%,33em);max-height:84vh}
-dialog::backdrop{background:#050505ad;backdrop-filter:blur(6px)}
+dialog::backdrop{background:var(--gz-scrim)}
 h3{margin:0 0 1.4em;font-size:1.3em}
 .close{float:right;font-size:1.8em;line-height:1}
 dl{display:grid;grid-template-columns:1fr auto;row-gap:1.25em;margin:0}
@@ -56,13 +57,13 @@ label{cursor:pointer;display:flex;align-items:center;gap:.5em}
 input{accent-color:var(--accent);width:1.2em;height:1.2em}
 #notice{position:absolute;top:15vh;right:var(--pad);max-width:49vw;padding:1em 1.25em;line-height:1.6;border-left:3px solid var(--accent)}
 #play:focus-visible{outline-color:var(--gz-ink,#151515);outline-offset:-5px}
-#maps [aria-pressed=true]:hover{background-color:#ffffff12}
+#maps [aria-pressed=true]:focus-visible{outline-color:var(--gz-ink);outline-offset:-3px}
 @media(max-width:850px),(max-height:550px){
     #play{width:10.2em;padding:0 1.15em;font-size:1.1em}
     aside{padding:0 .85em}
     header button{padding:.6em .8em}
 }
-#skin{width:100%;height:3.45em;font-size:.91em;flex:none;border-top:1px solid var(--line);white-space:nowrap;gap:.45em}
+#skin{width:100%;height:3.06em;font-size:.91em;flex:none;white-space:nowrap;gap:.45em}
 #skinName{font-weight:600;overflow:hidden;text-overflow:ellipsis;margin-left:auto;color:var(--accent);max-width:51%}
 #skin .chev{width:1em;color:var(--muted)}
 #skinCount{font:normal .72em ui-monospace,Menlo,monospace;color:var(--muted);margin-left:.35em}
@@ -73,7 +74,7 @@ input{accent-color:var(--accent);width:1.2em;height:1.2em}
 #skinList strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #skinList small{margin-left:auto;white-space:nowrap;color:var(--muted)}
 #skinList .check{opacity:0;stroke-width:2.3}
-#skinList [aria-pressed=true]{background:linear-gradient(100deg,var(--gz-tint,#ffffff22),#ffffff09);border-color:#ffffff40;color:var(--accent)}
+#skinList [aria-pressed=true]{background:var(--gz-tint);border-color:transparent;color:var(--accent)}
 #skinList [aria-pressed=true] .check{opacity:1}
 #skinList button:hover,.skinTools button:hover{background-color:#ffffff19}
 #wardrobe p{font-size:.91em;margin:1.2em 0;line-height:1.7}
@@ -82,3 +83,44 @@ input{accent-color:var(--accent);width:1.2em;height:1.2em}
 .skinTools button{font-weight:500;padding:.65em .8em;border-radius:.45em;background:#ffffff0b}
 .skinTools #skinOpen{background:var(--primary);color:var(--gz-ink,#101010);font-weight:600}
 @media(max-height:550px){#skinList{max-height:29vh}#wardrobe p{margin:.75em 0}#dialog{padding:1.35em}}
+
+#play-modes{display:grid;gap:.56em}
+#lg-mode[hidden]{display:none}
+#lg-mode{justify-content:flex-start;padding:0 1.35em;height:3.5em;font-weight:600;font-size:1em;
+    background:var(--gz-panel);
+    color:#fafafa;border-radius:.45em}
+#lg-mode span{margin-left:auto;color:var(--accent);font:600 .89em -apple-system,sans-serif}
+#lg-mode svg{stroke:var(--accent);stroke-width:1.7}
+#lg-mode:hover{background:#242424}
+#weapon[hidden],#weaponFit[hidden]{display:none}
+#weapon{width:100%;height:3.06em;font-size:.91em;flex:none;white-space:nowrap;gap:.45em}
+#weaponName{overflow:hidden;text-overflow:ellipsis;font-weight:600;margin-left:auto;color:var(--accent);max-width:51%}
+#weapon .chev{width:1em;color:var(--muted)}
+#dialog:has(#armory:not([hidden])){width:min(94%,52em);max-height:94vh}
+#armory h3{margin-bottom:1em}
+#weaponCount{font:normal .72em ui-monospace,Menlo,monospace;color:var(--muted);margin-left:.35em}
+#weaponGrid{display:grid;grid-template-columns:32% minmax(0,1fr);gap:1.15em}
+#weaponList{overflow:auto;max-height:42vh;scrollbar-width:thin}
+#weaponList button{width:100%;padding:.85em .75em;gap:.55em;border-radius:.35em;text-align:left;background:#ffffff09;margin-bottom:.3em}
+#weaponList strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+#weaponList small{margin-left:auto;font-size:.74em;color:var(--muted)}
+#weaponList button:hover,#weaponRoll:hover{background:#ffffff1a}
+#weaponList [aria-pressed=true]{background:var(--gz-tint);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
+#weaponStage{position:relative;background:radial-gradient(ellipse at 50% 45%,#353b43,#151719);border-radius:.5em;overflow:hidden}
+#weaponCanvas{display:block;width:100%;height:auto;cursor:grab;touch-action:none}
+#weaponCanvas:active{cursor:grabbing}
+#weaponCaption{position:absolute;bottom:.85em;left:1.15em;right:1em;font-size:.76em;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;color:#ddd;pointer-events:none}
+#weaponFit{display:flex;align-items:center;gap:.6em;margin-top:.85em;font-size:.83em;flex-wrap:wrap}
+#weaponFit select,#weaponRoll{border:0;border-radius:.32em;padding:.43em;background:#ffffff14;font:inherit;color:inherit}
+#weaponFit option{color:#fff;background:#222}
+#weaponFit input{width:6.5em;margin:0}
+#weaponFit label:last-child{margin-left:auto}
+#weaponSize{min-width:3em;font-variant-numeric:tabular-nums}
+#armory p{font-size:.84em;margin:.75em 0 1em;color:var(--muted)}
+#armory .formats{margin:1em 0 0}
+#armory .skinTools{gap:.65em}
+#armory #weaponApply{background:var(--primary);color:var(--gz-ink);padding:.68em 1.5em;font-weight:600}
+#armory #weaponApply:disabled{opacity:.42;cursor:default}
+#weaponOpen{margin-right:auto}
+#weaponStatus[data-error=true]{color:#ffcb98}
+@media(max-height:550px){#armory h3{margin-bottom:.55em}#weaponList{max-height:51vh}#armory .skinTools{padding-top:.6em}#armory .formats{margin-top:.55em}}

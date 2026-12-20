@@ -1,6 +1,17 @@
-# LGgunz 1.26
+# LGgunz 1.27
 
-macOS 和 Windows 共用的离线单人练习版。仓库包含游戏源码、预编译的 WebAssembly 客户端、Town 和 Thunderstruck 地图，以及 R-99 替换资源和三套人物皮肤。
+macOS、Windows 和浏览器共用的单人练习版。仓库包含游戏源码、预编译的 WebAssembly 客户端、Town 和 Thunderstruck 地图，以及 R-99 替换资源和三套人物皮肤。
+
+## 单人网页版
+
+在项目根目录运行以下命令，或在 Mac 上双击 [Start LGgunz Web.command](./Web/Start%20LGgunz%20Web.command) 启动已有网站。首次没有构建文件时，启动器会自动生成。
+
+```sh
+python3 Web/build.py
+python3 Web/serve.py --open
+```
+
+浏览器打开 [本机大厅](http://127.0.0.1:8145/)。网站可独立部署到 HTTPS 静态空间。离线包、个人导入、更新和测试见 [网页说明](./Web/README.md)。
 
 ## Windows x64
 
@@ -23,7 +34,27 @@ open GunZ.app
 
 首次打包直接使用仓库中的客户端和 Town.data。请将生成的 GunZ.app 保留在仓库根目录，以便加载同级地图、皮肤和外部资源。详见 [Mac 本地运行说明](./本地运行说明.txt)。
 
+## LG 挑战
+
+- 在大厅选中 Thunderstruck，点击「LG 挑战」。也可以在这张地图自由练习时按 Esc，选择「LG 挑战」。
+- 3 秒准备后计时 60 秒。按住攻击键，手动跟踪移动的 Bot。激光弹药无限，每命中 1 秒得 100 分，满分 6,000 分。命中率按命中时长占开火时长的比例计算。
+- 玩家和 Bot 只能在 X 249.4–2323.4、Y 892.6–2537.8 的区域内活动，地面高度为 Z 643.2。允许跳跃。
+- 打开设置时计时继续。可按 Esc 重新挑战或返回大厅。结算后个人最佳成绩自动保存在本机。
+
+## 枪械皮肤
+
+在大厅打开「枪械皮肤」，点「导入皮肤」选择文件，拖动预览旋转查看。调整枪口方向、翻转和大小后点「使用皮肤」，下次进入地图时生效。选择和各模型的调整值保存在本机。
+
+支持内嵌 PNG 或 JPG 贴图的未压缩 GLB 2.0 静态三角网格，最多 6 万个三角形、6.5 万个顶点、64 种材质。只读取基础颜色和第一套 UV，忽略动画。也可以单独导入符合 R-99 UV 布局的 PNG 或 JPG 贴图。每个文件最大 32 MB。
+
+导入会复制文件到游戏目录下的 Weapons。可点「打开文件夹」移走不需要的副本，再回大厅刷新。请保留随游戏提供的 model_ogz.mrs。个人导入的文件不会自动提交或加入 Windows 导出包，换电脑时可另行复制。
+
+「跟随资源设置」保持原有行为。「原版枪械」恢复原版模型。单独选择 R-99 或导入皮肤时，主副武器均使用所选外观，底层武器名称、图标、音效和伤害保持原设置。普通练习中的激光仍由控制台指令 lighting gun 开启。
+
 ## 开始练习
+
+- 在「视角」里拖动滑块，或点右侧数值框输入正负数和小数。水平、垂直、前后距离和倾斜角度都能超出原滑块范围，按回车或点到别处保存。水平、垂直和倾斜的正值分别向右、向上和向右倾斜。「前后距离」默认 0 cm，正值把枪推远，负值把枪拉近。枪械移出画面时，点「重置位置和角度」即可归零。
+- 在「画面 → 地图画质 → 纯白模型」调节「白模纹理强度」。0% 隐藏贴图，100% 完整显示表面纹理。默认显示灰度纹理，打开「彩色纹理」保留原贴图的颜色。「白模明暗」独立控制光照。
 
 - 在「画面 → 角色状态显示」切换左上角完整面板和底部纯数字血量。「视角」中的居中射击开关独立于人称选择。
 - 在 Thunderstruck 按 F2 打开控制台。练习 Bot 名为 fx。`bot mode hybrid` 开启综合步法，`bot mode original` 恢复原版。用 `coords on` 显示坐标。
@@ -34,18 +65,19 @@ open GunZ.app
 - 在“设置 → 伤害”预览或关闭 Bot 伤害数字。可选连击累计、短时合并或逐次显示，调整动画、字号、时长和普通命中、爆头的颜色。设置自动保存到本机。
 - 进入 Thunderstruck 后，练习 Bot 会随机移动。按 Esc 打开设置，选择“控制台”，输入 `bot here` 召回，或用 `bot speed 0` 暂停。输入 `help` 查看指令。
 - `size 1.2` 改变玩家大小，`speed 1.5` 调整地速，`ammo on` 开启无限子弹，`reset` 恢复练习参数。指令仅在本次练习中生效。
-- 在大厅“资源替换”中切换 R-99 等替换内容。人物皮肤可单独选择。可从设置返回大厅，也可在 Mac 按 ⌘L、Windows 按 F3。
+- 大厅的「人物皮肤」和「枪械皮肤」可分别选择。可从设置返回大厅，也可在 Mac 按 ⌘L、Windows 按 F3。
 
-## 一次构建，两端使用
+## 一次构建，三端使用
 
-游戏核心位于 [whiplash-gunz/src](./whiplash-gunz/src)。在开发环境配置好 Emscripten 和 CMake 后，修改 C++ 只需构建一次 WebAssembly。随后重新打包 Mac 应用，Windows 启动器会在启动时读取同一份构建清单。
+游戏核心位于 [whiplash-gunz/src](./whiplash-gunz/src)。在开发环境配置好 Emscripten 和 CMake 后，修改 C++ 只需构建一次 WebAssembly。随后重新打包 Mac 应用，Windows 启动器会在启动时读取同一份构建清单。网页端运行 Web/build.py 即可导出新的静态文件。
 
 ```sh
 (cd whiplash-gunz && bash build-wasm-client.sh release)
 bash MacApp/build.sh
+python3 Web/build.py
 ```
 
-- [MacApp](./MacApp) 中的大厅和设置页面由两端共用。原生窗口和系统接口分别由 Swift 和 [Windows 启动器](./Windows) 处理。
+- [MacApp](./MacApp) 中的大厅、设置和枪械页面由三端共用。原生窗口和系统接口分别由 Swift 和 [Windows 启动器](./Windows) 处理。
 - 提交游戏构建时同步更新 `whiplash-gunz/build-release` 内的 HTML、`hash_manifest.json` 和清单引用的文件。带新哈希的文件可能需要用 `git add -f` 加入版本控制。
 - 在 Mac 上双击 `Export GunZ Windows.command` 可以打包当前 Windows 版本。导出前检查 Maps 和 Skins 文件夹，导出工具也会包含其中未被 Git 跟踪的本地资源。
 - 两台电脑分别使用独立副本时，需同步仓库或重新传输导出包。设置、壁纸及历史备份均留在本机。

@@ -1,0 +1,25 @@
+// swift-tools-version: 5.9
+import PackageDescription
+import AppleProductTypes
+
+let package = Package(
+    name: "LGgunz",
+    platforms: [.iOS("17.0")],
+    products: [
+        .iOSApplication(
+            name: "LGgunz",
+            targets: ["AppModule"],
+            bundleIdentifier: "com.jerry121507.lggunz.ipad",
+            displayVersion: "1.26",
+            bundleVersion: "1",
+            appIcon: .asset("AppIcon"),
+            supportedDeviceFamilies: [.pad],
+            supportedInterfaceOrientations: [.landscapeLeft, .landscapeRight],
+            capabilities: []
+        )
+    ],
+    targets: [
+        .executableTarget(name:"AppModule",path:".",
+            resources: [.copy("Site"), .process("Assets.xcassets")])
+    ]
+)
