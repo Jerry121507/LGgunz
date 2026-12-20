@@ -4,6 +4,10 @@ macOS、Windows 和浏览器共用的单人练习版。仓库包含游戏源码�
 
 ## 单人网页版
 
+**[打开 LGgunz 在线练习](https://jerry121507.github.io/LGgunz/)** · 无需登录。选地图后点「开始练习」，点击画面锁定鼠标。选择 Thunderstruck 还可以开始 60 秒 LG 挑战。首次加载需要下载游戏资源，想断网玩可在大厅点「下载离线包」。
+
+### 本机运行
+
 在项目根目录运行以下命令，或在 Mac 上双击 [Start LGgunz Web.command](./Web/Start%20LGgunz%20Web.command) 启动已有网站。首次没有构建文件时，启动器会自动生成。
 
 ```sh

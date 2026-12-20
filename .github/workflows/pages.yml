@@ -1,0 +1,50 @@
+name: Deploy LGgunz Web to Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'Jerry121507/LGgunz' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify and extract the published Web package
+        env:
+          VERSION: '1.27'
+          SHA256: '8deecfad69e783268d37afc1c0824b9f6a3f57bc297de6e0b8382ff1d9aba76a'
+        run: |
+          set -euo pipefail
+          archive="LGgunz-$VERSION-Web.zip"
+          curl -fLsS --retry 3 -o "$archive" "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$archive"
+          echo "$SHA256  $archive" | sha256sum --check -
+          unzip -q "$archive" -d site
+          for file in index.html GunzWasm.html catalog.js sw.js game-data/Maps/{town,thunderstruck}.mrs; do
+            test -s "site/$file"
+          done
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
